@@ -68,7 +68,7 @@ struct ClipRowView: View {
                 accent: accent
             )
             .font(.system(size: 11.5, weight: .semibold))
-            .foregroundStyle(Color.black.opacity(0.56))
+            .foregroundStyle(AppTheme.textBody)
             .lineLimit(1)
 
             if item.isPinned {
@@ -82,7 +82,7 @@ struct ClipRowView: View {
             ZStack(alignment: .trailing) {
                 Text(item.relativeTimeText)
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Color.black.opacity(0.36))
+                    .foregroundStyle(AppTheme.textMuted)
                     .lineLimit(1)
                     .opacity(isHovered ? 0 : 1)
 
@@ -121,7 +121,7 @@ struct ClipRowView: View {
         return Button(action: onToggleSelection) {
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isSelected ? accent : Color.black.opacity(0.28))
+                .foregroundStyle(isSelected ? accent : AppTheme.textFaint)
                 .frame(width: 16, height: 16)
                 .contentShape(Circle())
         }
@@ -176,11 +176,11 @@ struct ClipRowView: View {
             .padding(6)
             .background(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Color.white.opacity(0.24))
+                    .fill(AppTheme.chipFillStrong)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(Color.black.opacity(0.10), lineWidth: 0.5)
+                    .stroke(AppTheme.hairline, lineWidth: 0.5)
             )
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             .clipped()
@@ -194,7 +194,7 @@ struct ClipRowView: View {
                 Text("图片文件已丢失")
                     .font(.system(size: 12))
             }
-            .foregroundStyle(Color.black.opacity(0.36))
+            .foregroundStyle(AppTheme.textMuted)
             .frame(height: 48)
         }
     }
@@ -225,7 +225,7 @@ struct ClipRowView: View {
                 if item.filePaths.count > 1 {
                     Text("另外 \(item.filePaths.count - 1) 个文件")
                         .font(.system(size: 10.5))
-                        .foregroundStyle(Color.black.opacity(0.36))
+                        .foregroundStyle(AppTheme.textMuted)
                 }
             }
 
@@ -247,7 +247,7 @@ struct ClipRowView: View {
                 .foregroundStyle(
                     active
                         ? accent
-                        : (danger && isHovered ? Color.red.opacity(0.72) : Color.black.opacity(0.48))
+                        : (danger && isHovered ? Color.red.opacity(0.72) : AppTheme.textBody)
                 )
                 .frame(width: 22, height: 18)
                 .contentShape(Rectangle())
@@ -313,7 +313,7 @@ private struct DashedRule: View {
                 path.addLine(to: CGPoint(x: geometry.size.width, y: 0.5))
             }
             .stroke(
-                Color.black.opacity(0.12),
+                AppTheme.hairline,
                 style: StrokeStyle(lineWidth: 0.5, dash: [3, 3])
             )
         }

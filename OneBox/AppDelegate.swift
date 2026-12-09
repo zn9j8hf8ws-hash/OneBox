@@ -70,6 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "glassOpacity": 0.55,
             "glassHighlightOpacity": 0.42,
             "glassLiquidIntensity": 0.65,
+            "appearanceTheme": AppearanceRuntime.Theme.system.rawValue,
+            "reduceTransparency": AppearanceRuntime.ReduceTransparency.system.rawValue,
             "showScrollTopButton": true,
             "showDockIcon": false,
             "hideMenuBarIcon": false,
@@ -96,6 +98,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "dragSuccessAnimation": true,
             "releaseThumbnailWhenIdle": true
         ])
+
+        // 外观要在任何窗口创建之前落一次，否则首个窗口会按系统默认外观画一遍再跳变
+        AppearanceRuntime.apply()
 
         AppPaths.ensureDirectories()
         do {

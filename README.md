@@ -4,6 +4,8 @@
 
 用 `⌥F` 唤起一个悬在桌面上的毛玻璃窗口，键盘选一条按回车就粘贴到刚才的输入框里；`⌥⇧V` 依次粘贴队列里的下一条；`⌥⇧S` 呼出常用语，一点就把常用话术贴出去。
 
+![Version](https://img.shields.io/badge/version-0.2.0-blue)
+
 ## 为什么做这个
 
 macOS 上的剪贴板工具大多是「云同步 + AI 改写 + 团队协作」那一套，功能够多，但两件事让人不舒服：**剪贴板里什么都可能复制**——密码、身份证、客户手机号、合同金额；**窗口一多就打断工作流**——需要的是按一下、粘上、继续干活。
@@ -85,7 +87,9 @@ OneBox 的取舍很明确：
 
 ### 五、外观与窗口
 
-- **毛玻璃**：`NSVisualEffectView`（`.hudWindow` + `behindWindow`）打底，叠白色通透层与强调色渐变高光。白底透明度、玻璃高光、折射强度三项可调。
+- **主题**：浅色 / 深色 / 跟随系统，三档可切，切换即时生效。深色不是把白反成黑，而是独立一套取值（画布 `#232325`、卡片 `#2C2C2E`、斑马纹白 3.5%、边线白 13%）。
+- **减弱透明**：跟随系统 / 始终开启 / 始终关闭。开启时在玻璃上压 30% 实底纱，保留模糊，不换成不透明灰块。
+- **毛玻璃**：`NSVisualEffectView`（`.underWindowBackground` + `behindWindow`）打底，按「模糊 → 冷调底板 → 受光渐变 → 实底纱」四层叠出厚度。白底透明度、玻璃高光、折射强度三项可调。
 - **强调色**：多套配色可选，胶囊、选中态、高亮、玻璃折射都跟着变。
 - **复制提示胶囊**：复制后屏幕角落弹出一颗弹性胶囊，可显示内容预览，停留 1–3 秒。
 - **鼠标离开降低透明度**：不操作时自动变淡，鼠标移上恢复，离开透明度可调。
@@ -127,7 +131,7 @@ OneBox 的取舍很明确：
 
 ```sh
 # 本机编译产物直接放到应用目录
-ditto build/DerivedData/Build/Products/Debug/OneBox.app /Applications/OneBox.app
+ditto build/DerivedData/Build/Products/Release/OneBox.app /Applications/OneBox.app
 xattr -cr /Applications/OneBox.app
 open -a /Applications/OneBox.app
 ```
@@ -196,7 +200,9 @@ OneBox/
     ├── SettingsView.swift          设置面板
     ├── MainWindowController.swift  无边框浮窗、键盘事件、窗口尺寸记忆
     ├── CapsuleWindowController.swift 复制提示胶囊
-    ├── GlassBackground.swift       毛玻璃背景 + 卡片样式修饰器
+    ├── AppTheme.swift              全局配色令牌（浅/深各一套，动态解析）
+    ├── AppearanceRuntime.swift     主题与减弱透明落到 NSApp 外观
+    ├── GlassBackground.swift       毛玻璃四层底板 + 卡片样式修饰器
     └── ...
 ```
 

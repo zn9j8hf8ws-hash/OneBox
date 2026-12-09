@@ -3,33 +3,22 @@ import SwiftUI
 
 // MARK: - 设计令牌
 
+/// 常用语沿用全局令牌，深浅色由 AppTheme 解析，这里只做名字映射。
 private enum SnippetTheme {
-    static let canvas = Color(hex: 0xF8FAFC)
-    static let border = Color(hex: 0xE2E8F0)
-    static let ink = Color(hex: 0x1E293B)
-    static let inkStrong = Color(hex: 0x0F172A)
-    static let muted = Color(hex: 0x94A3B8)
-    static let sub = Color(hex: 0x475569)
-    static let blue = Color(hex: 0x2563EB)
-    static let blueDark = Color(hex: 0x1D4ED8)
-    static let blueSoft = Color(hex: 0xEFF6FF)
-    static let pillBg = Color(hex: 0xE0E7FF)
-    static let pillInk = Color(hex: 0x4338CA)
-    static let hover = Color(hex: 0xF1F5F9)
-    static let redInk = Color(hex: 0xDC2626)
-    static let redSoft = Color(hex: 0xFEF2F2)
-}
-
-private extension Color {
-    init(hex: UInt32) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: 1
-        )
-    }
+    static let canvas = AppTheme.canvasFill
+    static let border = AppTheme.hairline
+    static let ink = AppTheme.textStrong
+    static let inkStrong = AppTheme.textStrong
+    static let muted = AppTheme.textMuted
+    static let sub = AppTheme.textBody
+    static let blue = AppTheme.brand
+    static let blueDark = AppTheme.brandDeep
+    static let blueSoft = AppTheme.brandSoft
+    static let pillBg = AppTheme.pillBg
+    static let pillInk = AppTheme.pillInk
+    static let hover = AppTheme.hoverFill
+    static let redInk = AppTheme.redInk
+    static let redSoft = AppTheme.redSoft
 }
 
 // MARK: - 主视图
@@ -58,12 +47,12 @@ struct SnippetsView: View {
         .padding(.top, 28)
         .background {
             ZStack {
-                GlassBackground()
-                Color.white.opacity(glassOpacity)
+                GlassBackdrop()
+                AppTheme.glassVeil(glassOpacity)
                 LinearGradient(
                     colors: [
-                        Color.white.opacity(glassLiquidIntensity * 0.16),
-                        accent.opacity(glassLiquidIntensity * 0.035),
+                        AppTheme.glassSheen(glassLiquidIntensity),
+                        AppTheme.glassTint(glassLiquidIntensity, accent: accent),
                         Color.clear
                     ],
                     startPoint: .topLeading,
@@ -74,8 +63,7 @@ struct SnippetsView: View {
         }
         .frame(minWidth: 460, minHeight: 360)
         .disableFocusEffects()
-        .preferredColorScheme(.light)
-        .onAppear {
+                .onAppear {
             viewModel.loadSnippets()
             groupOrder = UserDefaults.standard.stringArray(forKey: "snippetGroupOrder") ?? []
             focusSearchSoon()
@@ -143,15 +131,15 @@ struct SnippetsView: View {
                 .padding(.vertical, 1.5)
                 .background(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color(hex: 0xF1F5F9))
+                        .fill(AppTheme.chipFill)
                 )
         }
         .padding(.horizontal, 10)
         .frame(height: 34)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.white)
-                .shadow(color: Color.black.opacity(0.05), radius: 3, x: 0, y: 1)
+                .fill(AppTheme.fieldFill)
+                .shadow(color: AppTheme.shadowTight, radius: 3, x: 0, y: 1)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -169,7 +157,7 @@ struct SnippetsView: View {
                 Text("新建")
                     .font(.system(size: 12, weight: .semibold))
             }
-            .foregroundStyle(Color.white)
+            .foregroundStyle(AppTheme.onAccent)
             .padding(.horizontal, 13)
             .frame(height: 34)
             .background(
@@ -281,7 +269,7 @@ struct SnippetsView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.white)
+                            .background(AppTheme.fieldFill)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
 
@@ -300,7 +288,7 @@ struct SnippetsView: View {
             .padding(.top, 12)
             .padding(.bottom, 6)
             .contentShape(Rectangle())
-            .background(SnippetTheme.canvas.opacity(0.88))
+            .background(AppTheme.groupHeaderFill)
         }
         .buttonStyle(.plain)
         .focusable(false)
@@ -578,8 +566,8 @@ private struct SnippetListRow: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.white)
-                .shadow(color: Color.black.opacity(0.07), radius: 6, x: 0, y: 2)
+                .fill(AppTheme.cardSurface)
+                .shadow(color: AppTheme.shadowWide, radius: 6, x: 0, y: 2)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -693,7 +681,7 @@ private struct SnippetListRow: View {
 
     private var rowFill: Color {
         if isHovered { return SnippetTheme.hover }
-        return isStriped ? Color.white.opacity(0.55) : Color.clear
+        return isStriped ? AppTheme.stripeFill : Color.clear
     }
 
     private var codeLines: [String] {
@@ -765,7 +753,6 @@ final class SnippetsWindowController: NSWindowController {
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
         window.titlebarAppearsTransparent = true
-        window.appearance = NSAppearance(named: .aqua)
         window.isOpaque = false
         window.backgroundColor = .clear
         window.titlebarSeparatorStyle = .none

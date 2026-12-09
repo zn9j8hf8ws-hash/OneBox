@@ -23,15 +23,37 @@ enum AccentTheme: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 深色下统一提亮一点：饱和色压在暗玻璃上会显脏，抬高亮度才立得住
     var color: Color {
         switch self {
-        case .blue: return Color(red: 0.04, green: 0.52, blue: 1.0)
-        case .purple: return Color(red: 0.48, green: 0.35, blue: 0.95)
-        case .pink: return Color(red: 0.95, green: 0.32, blue: 0.58)
-        case .red: return Color(red: 0.94, green: 0.24, blue: 0.25)
-        case .orange: return Color(red: 0.98, green: 0.52, blue: 0.12)
-        case .green: return Color(red: 0.18, green: 0.68, blue: 0.40)
-        case .graphite: return Color(red: 0.35, green: 0.38, blue: 0.43)
+        case .blue:
+            return AppTheme.dynamic("accentBlue",
+                                    light: NSColor(srgbRed: 0.04, green: 0.52, blue: 1.00, alpha: 1),
+                                    dark: NSColor(srgbRed: 0.25, green: 0.62, blue: 1.00, alpha: 1))
+        case .purple:
+            return AppTheme.dynamic("accentPurple",
+                                    light: NSColor(srgbRed: 0.48, green: 0.35, blue: 0.95, alpha: 1),
+                                    dark: NSColor(srgbRed: 0.62, green: 0.52, blue: 1.00, alpha: 1))
+        case .pink:
+            return AppTheme.dynamic("accentPink",
+                                    light: NSColor(srgbRed: 0.95, green: 0.32, blue: 0.58, alpha: 1),
+                                    dark: NSColor(srgbRed: 1.00, green: 0.45, blue: 0.68, alpha: 1))
+        case .red:
+            return AppTheme.dynamic("accentRed",
+                                    light: NSColor(srgbRed: 0.94, green: 0.24, blue: 0.25, alpha: 1),
+                                    dark: NSColor(srgbRed: 1.00, green: 0.38, blue: 0.38, alpha: 1))
+        case .orange:
+            return AppTheme.dynamic("accentOrange",
+                                    light: NSColor(srgbRed: 0.98, green: 0.52, blue: 0.12, alpha: 1),
+                                    dark: NSColor(srgbRed: 1.00, green: 0.62, blue: 0.24, alpha: 1))
+        case .green:
+            return AppTheme.dynamic("accentGreen",
+                                    light: NSColor(srgbRed: 0.18, green: 0.68, blue: 0.40, alpha: 1),
+                                    dark: NSColor(srgbRed: 0.30, green: 0.80, blue: 0.52, alpha: 1))
+        case .graphite:
+            return AppTheme.dynamic("accentGraphite",
+                                    light: NSColor(srgbRed: 0.35, green: 0.38, blue: 0.43, alpha: 1),
+                                    dark: NSColor(srgbRed: 0.62, green: 0.65, blue: 0.70, alpha: 1))
         }
     }
 

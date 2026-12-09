@@ -10,6 +10,7 @@
 		040C5FD7C8F35370DB40DCBA /* SequentialPasteQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5950F8DFBD68C276C3050D6 /* SequentialPasteQueue.swift */; };
 		061F2C39804F928F6D96BB59 /* ClipRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB30A34B44D0B4C4819B763 /* ClipRowView.swift */; };
 		0AFBC733C87F1360D6D9C43E /* ImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E90F524006E239675580D77 /* ImageStore.swift */; };
+		0D329C68568FB7CD342C4A3D /* AppearanceRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5966094AE4DB0024C5CD19A8 /* AppearanceRuntime.swift */; };
 		11117D6435E553EE7221C1FF /* ClipboardMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFAFD01FC4A72223D4D0644D /* ClipboardMonitor.swift */; };
 		22DCA9C015EA022A7B74C967 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = EC21A3EAB924A8D0A01404EC /* libsqlite3.tbd */; };
 		260A41F4C0885590EB4C042B /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 270A4914D7F5C5F3FCED6DC3 /* SettingsView.swift */; };
@@ -33,6 +34,7 @@
 		78172318843A612906286E5F /* TieZImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C6F7175B43C9C3C5FBDF5BF /* TieZImportService.swift */; };
 		7AF2C1A1E46529043FA57D57 /* AppPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = 561F03EF9F257E107B2350B0 /* AppPaths.swift */; };
 		80B7792EE8558277907BD269 /* DownloadMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 696FD9CA9700FC41C4DAD11B /* DownloadMonitor.swift */; };
+		83F81CC8E87D2DC0019699CC /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 353F7897F4AFDDB43CADE015 /* AppTheme.swift */; };
 		8511AF382C762E3A3CE1C9BA /* GlobalHotKeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FE83F0424F515CBA6FF1C1D /* GlobalHotKeyMonitor.swift */; };
 		9CE4FAE4FCA879E06E199431 /* KeyablePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA6A9A48006423C3AF1A3623 /* KeyablePanel.swift */; };
 		A14C681AB653D3FB98243CF4 /* PasteboardService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F822F069ADB95B819EC2CD58 /* PasteboardService.swift */; };
@@ -65,6 +67,7 @@
 		270A4914D7F5C5F3FCED6DC3 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		3062D88E7F6E7192BB2C7F0D /* ApplicationServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ApplicationServices.framework; path = System/Library/Frameworks/ApplicationServices.framework; sourceTree = SDKROOT; };
 		31C303D8B2062D10FEE1370D /* LaunchAtLoginService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginService.swift; sourceTree = "<group>"; };
+		353F7897F4AFDDB43CADE015 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		3B51A93CAADB9EC8C0DE5A31 /* ClipDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipDatabase.swift; sourceTree = "<group>"; };
 		3FE83F0424F515CBA6FF1C1D /* GlobalHotKeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotKeyMonitor.swift; sourceTree = "<group>"; };
 		414945A012C7D9F175EE5D7C /* DownloadItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadItem.swift; sourceTree = "<group>"; };
@@ -72,6 +75,7 @@
 		432F064C72F9A6AC0DDCD3C1 /* AccentTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccentTheme.swift; sourceTree = "<group>"; };
 		44C54A63E5D9EBD067AEB629 /* HotKeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyManager.swift; sourceTree = "<group>"; };
 		561F03EF9F257E107B2350B0 /* AppPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPaths.swift; sourceTree = "<group>"; };
+		5966094AE4DB0024C5CD19A8 /* AppearanceRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceRuntime.swift; sourceTree = "<group>"; };
 		5D9A455FBA33A93ADB084161 /* DownloadRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadRowView.swift; sourceTree = "<group>"; };
 		5E662FE451E7FC661D0EE2A1 /* SharePickerPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePickerPresenter.swift; sourceTree = "<group>"; };
 		5FCCB99CDEA41CB2B3BAA7D2 /* FilePromiseDragView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePromiseDragView.swift; sourceTree = "<group>"; };
@@ -173,6 +177,8 @@
 			isa = PBXGroup;
 			children = (
 				432F064C72F9A6AC0DDCD3C1 /* AccentTheme.swift */,
+				5966094AE4DB0024C5CD19A8 /* AppearanceRuntime.swift */,
+				353F7897F4AFDDB43CADE015 /* AppTheme.swift */,
 				983FF4F56683AD6A02732101 /* CapsuleView.swift */,
 				9F2431EC4246DAF0EED0D994 /* CapsuleWindowController.swift */,
 				0DB30A34B44D0B4C4819B763 /* ClipRowView.swift */,
@@ -306,6 +312,8 @@
 				538ADC78C700C35BCA378211 /* AccentTheme.swift in Sources */,
 				A53021C9E2D40B737CDD2738 /* AppDelegate.swift in Sources */,
 				7AF2C1A1E46529043FA57D57 /* AppPaths.swift in Sources */,
+				83F81CC8E87D2DC0019699CC /* AppTheme.swift in Sources */,
+				0D329C68568FB7CD342C4A3D /* AppearanceRuntime.swift in Sources */,
 				DA3E38743FD4D92A0F1151E0 /* CapsuleView.swift in Sources */,
 				A3A1A7D27D5B0F4BFA558972 /* CapsuleWindowController.swift in Sources */,
 				C3A7B3232C06B91C69322D42 /* ClipDatabase.swift in Sources */,

@@ -20,6 +20,8 @@ struct SettingsView: View {
     @AppStorage("sequentialMode") private var sequentialMode = false
     @AppStorage("deduplicate") private var deduplicate = true
     @AppStorage("moveToTopAfterPaste") private var moveToTopAfterPaste = true
+    @AppStorage("appearanceTheme") private var appearanceTheme = AppearanceRuntime.Theme.system.rawValue
+    @AppStorage("reduceTransparency") private var reduceTransparency = AppearanceRuntime.ReduceTransparency.system.rawValue
     @AppStorage("accentColor") private var accentColor = AccentTheme.blue.rawValue
     @AppStorage("downloadMonitorEnabled") private var downloadMonitorEnabled = true
     @AppStorage("downloadFolderPath") private var downloadFolderPath = AppPaths.defaultDownloadFolderPath
@@ -115,6 +117,20 @@ struct SettingsView: View {
             }
 
             Section("外观") {
+                Picker("主题", selection: $appearanceTheme) {
+                    ForEach(AppearanceRuntime.Theme.allCases) { theme in
+                        Text(theme.title).tag(theme.rawValue)
+                    }
+                }
+                .onChange(of: appearanceTheme) { _ in AppearanceRuntime.apply() }
+
+                Picker("减弱透明", selection: $reduceTransparency) {
+                    ForEach(AppearanceRuntime.ReduceTransparency.allCases) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
+                }
+                .onChange(of: reduceTransparency) { _ in AppearanceRuntime.apply() }
+
                 Picker("强调色", selection: $accentColor) {
                     ForEach(AccentTheme.allCases) { theme in
                         Text(theme.title).tag(theme.rawValue)
@@ -231,7 +247,6 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 430, height: 510)
-        .preferredColorScheme(.light)
         .disableFocusEffects()
         .onChange(of: retentionDays) { _ in notifySettingsChanged() }
         .onChange(of: clipboardMonitorEnabled) { _ in notifySettingsChanged() }

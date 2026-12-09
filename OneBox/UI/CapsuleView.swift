@@ -18,11 +18,11 @@ struct CapsuleView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("已复制 \(payload.kind.title)")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.black.opacity(0.86))
+                    .foregroundStyle(AppTheme.textStrong)
                     .lineLimit(1)
                 Text(payload.preview.isEmpty ? payload.sourceApp : payload.preview)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.black.opacity(0.52))
+                    .foregroundStyle(AppTheme.textBody)
                     .lineLimit(1)
             }
 
@@ -39,16 +39,15 @@ struct CapsuleView: View {
         .background(
             ZStack {
                 GlassBackground(material: .hudWindow)
-                Color.white.opacity(0.42)
+                AppTheme.chipFillStrong
             }
         )
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.white.opacity(0.5), lineWidth: 0.5)
+                .stroke(AppTheme.cardEdge, lineWidth: 0.5)
         )
-        .shadow(color: Color.black.opacity(0.16), radius: 12, y: 5)
-        .preferredColorScheme(.light)
+        .shadow(color: AppTheme.shadowTight, radius: 12, y: 5)
     }
 
     private var accent: Color {

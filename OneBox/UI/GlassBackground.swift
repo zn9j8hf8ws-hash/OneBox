@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
+/// 系统毛玻璃。深色壁纸下退化成暗玻璃、浅色下是亮玻璃，全靠 `.underWindowBackground` 跟随外观。
 struct GlassBackground: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .hudWindow
+    var material: NSVisualEffectView.Material = .underWindowBackground
     var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
 
     func makeNSView(context: Context) -> NSVisualEffectView {
@@ -18,6 +19,30 @@ struct GlassBackground: NSViewRepresentable {
         nsView.material = material
         nsView.blendingMode = blendingMode
         nsView.state = .active
+    }
+}
+
+/// 整窗玻璃底板：模糊底 → 冷调底板 → 受光渐变 → （减弱透明时）一层 30% 实底纱。
+///
+/// 顺序不能换。底板压住壁纸花纹，渐变让玻璃有厚度，实底纱只在辅助功能要求减弱透明时出现，
+/// 且只加 30%，保留「看得出是玻璃」。
+struct GlassBackdrop: View {
+    var body: some View {
+        ZStack {
+            GlassBackground()
+            AppTheme.glassBase
+            LinearGradient(
+                colors: [AppTheme.glassTop, AppTheme.glassBottom],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            if AppearanceRuntime.veilAlpha > 0 {
+                Color(nsColor: .windowBackgroundColor)
+                    .opacity(AppearanceRuntime.veilAlpha)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
 
@@ -69,9 +94,9 @@ private struct OneBoxCardModifier: ViewModifier {
             .background {
                 ZStack {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(Color.white.opacity(hovered ? 0.22 : 0.15))
+                        .fill(hovered ? AppTheme.chipFillStrong : AppTheme.chipFill)
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(selected ? accent.opacity(0.12) : Color.clear)
+                        .fill(selected ? accent.opacity(0.14) : Color.clear)
                 }
             }
             .overlay {
@@ -79,7 +104,7 @@ private struct OneBoxCardModifier: ViewModifier {
                     .stroke(
                         selected
                             ? accent.opacity(0.55)
-                            : (searchHit ? accent.opacity(0.48) : Color.black.opacity(0.10)),
+                            : (searchHit ? accent.opacity(0.48) : AppTheme.hairline),
                         lineWidth: selected || searchHit ? 0.9 : 0.5
                     )
             }
@@ -87,7 +112,7 @@ private struct OneBoxCardModifier: ViewModifier {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.50), Color.white.opacity(0.02)],
+                            colors: [AppTheme.cardEdge, AppTheme.cardEdge.opacity(0.05)],
                             startPoint: .top,
                             endPoint: .bottom
                         ),
@@ -95,7 +120,7 @@ private struct OneBoxCardModifier: ViewModifier {
                     )
             }
             .shadow(
-                color: Color.black.opacity(hovered ? 0.10 : 0.055),
+                color: AppTheme.shadowWide.opacity(hovered ? 1 : 0.6),
                 radius: hovered ? 9 : 4,
                 x: 0,
                 y: hovered ? 4 : 1.5

@@ -31,10 +31,10 @@ struct DownloadGridItemView: View {
                             if !isMissing {
                                 Image(systemName: "hand.draw")
                                     .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(Color.black.opacity(0.42))
+                                    .foregroundStyle(AppTheme.textMuted)
                                     .frame(width: 19, height: 19)
-                                    .background(Circle().fill(Color.white.opacity(0.74)))
-                                    .overlay(Circle().stroke(Color.black.opacity(0.08), lineWidth: 0.5))
+                                    .background(Circle().fill(AppTheme.chipFillStrong))
+                                    .overlay(Circle().stroke(AppTheme.hairline, lineWidth: 0.5))
                                     .offset(x: 4, y: 4)
                                     .help("拖拽文件")
                             }
@@ -56,7 +56,7 @@ struct DownloadGridItemView: View {
                     accent: accent
                 )
                 .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Color.black.opacity(isMissing ? 0.42 : 0.82))
+                .foregroundStyle(isMissing ? AppTheme.textMuted : AppTheme.textStrong)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .top)
@@ -64,7 +64,7 @@ struct DownloadGridItemView: View {
 
             Text(isMissing ? "文件已丢失" : "\(item.sizeText) · \(item.timeText)")
                 .font(.system(size: 9.4, weight: .medium))
-                .foregroundStyle(isMissing ? Color.red.opacity(0.55) : Color.black.opacity(0.38))
+                .foregroundStyle(isMissing ? Color.red.opacity(0.55) : AppTheme.textMuted)
                 .lineLimit(1)
         }
         .padding(8)
@@ -96,8 +96,8 @@ struct DownloadGridItemView: View {
             Button(action: onToggleSelection) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isSelected ? accent : Color.black.opacity(0.28))
-                    .background(Circle().fill(Color.white.opacity(0.76)))
+                    .foregroundStyle(isSelected ? accent : AppTheme.textFaint)
+                    .background(Circle().fill(AppTheme.chipFillStrong))
             }
             .buttonStyle(.plain)
             .focusable(false)
@@ -126,7 +126,7 @@ struct DownloadGridItemView: View {
         } else {
             Image(systemName: "doc.questionmark")
                 .font(.system(size: 32, weight: .light))
-                .foregroundStyle(Color.black.opacity(0.3))
+                .foregroundStyle(AppTheme.textMuted)
         }
     }
 

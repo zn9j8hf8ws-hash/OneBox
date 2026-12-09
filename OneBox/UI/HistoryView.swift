@@ -33,14 +33,13 @@ struct HistoryView: View {
 
     var body: some View {
         ZStack {
-            GlassBackground()
-                .ignoresSafeArea()
-            Color.white.opacity(glassOpacity)
+            GlassBackdrop()
+            AppTheme.glassVeil(glassOpacity)
                 .ignoresSafeArea()
             LinearGradient(
                 colors: [
-                    Color.white.opacity(glassLiquidIntensity * 0.16),
-                    accent.opacity(glassLiquidIntensity * 0.035),
+                    AppTheme.glassSheen(glassLiquidIntensity),
+                    AppTheme.glassTint(glassLiquidIntensity, accent: accent),
                     Color.clear
                 ],
                 startPoint: .topLeading,
@@ -76,8 +75,8 @@ struct HistoryView: View {
                 .stroke(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(min(glassHighlightOpacity + 0.10, 1)),
-                            Color.black.opacity(0.08)
+                            AppTheme.innerTop.opacity(min(glassHighlightOpacity + 0.10, 1)),
+                            AppTheme.hairline
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -109,7 +108,6 @@ struct HistoryView: View {
             }
             return true
         }
-        .preferredColorScheme(.light)
         .onAppear { ensureVisibleMode() }
         .onDisappear { scrollTracker.stop() }
         .onChange(of: showCopyGroup) { _ in ensureVisibleMode() }
@@ -181,7 +179,7 @@ struct HistoryView: View {
                 .foregroundStyle(accent)
             Text("OneBox")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.black.opacity(0.88))
+                .foregroundStyle(AppTheme.textStrong)
             Spacer()
             headerButton(
                 icon: isPanelPinned ? "pin.fill" : "pin",
@@ -210,16 +208,16 @@ struct HistoryView: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(active ? accent : Color.black.opacity(0.54))
+                .foregroundStyle(active ? accent : AppTheme.textBody)
                 .frame(width: 30, height: 30)
                 .background(
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(active ? accent.opacity(0.13) : Color.white.opacity(0.15))
+                        .fill(active ? accent.opacity(0.13) : AppTheme.chipFill)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .stroke(
-                            active ? accent.opacity(0.38) : Color.black.opacity(0.08),
+                            active ? accent.opacity(0.38) : AppTheme.hairline,
                             lineWidth: 0.5
                         )
                 )
@@ -239,7 +237,7 @@ struct HistoryView: View {
                 .foregroundStyle(Color.orange)
             Text("自动粘贴到微信需要辅助功能权限")
                 .font(.system(size: 10))
-                .foregroundStyle(Color.black.opacity(0.55))
+                .foregroundStyle(AppTheme.textBody)
             Spacer()
             Button("去开启") {
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
@@ -273,7 +271,7 @@ struct HistoryView: View {
         } label: {
             Text(mode.title)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(active ? Color.white : Color.black.opacity(0.58))
+                .foregroundStyle(active ? AppTheme.onAccent : AppTheme.textBody)
                 .frame(maxWidth: .infinity)
                 .frame(height: 27)
                 .background(
@@ -282,7 +280,7 @@ struct HistoryView: View {
                             LinearGradient(
                                 colors: active
                                     ? [accent.opacity(0.96), accent.opacity(0.74)]
-                                    : [Color.white.opacity(0.15), Color.white.opacity(0.11)],
+                                    : [AppTheme.chipFill, AppTheme.chipFill.opacity(0.75)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -291,7 +289,7 @@ struct HistoryView: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .stroke(
-                            active ? accent.opacity(0.52) : Color.black.opacity(0.08),
+                            active ? accent.opacity(0.52) : AppTheme.hairline,
                             lineWidth: 0.5
                         )
                 )
@@ -391,7 +389,7 @@ struct HistoryView: View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(searchFocused ? accent : Color.black.opacity(0.38))
+                .foregroundStyle(searchFocused ? accent : AppTheme.textMuted)
             TextField(
                 viewModel.mode == .clipboard ? "搜索内容或来源应用" : "搜索下载文件",
                 text: $viewModel.searchText
@@ -406,9 +404,9 @@ struct HistoryView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 11))
-                        .foregroundStyle(Color.black.opacity(0.34))
+                        .foregroundStyle(AppTheme.textMuted)
                         .frame(width: 16, height: 16)
-                        .background(Circle().fill(Color.white.opacity(0.20)))
+                        .background(Circle().fill(AppTheme.chipFillStrong))
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
@@ -418,12 +416,12 @@ struct HistoryView: View {
         .frame(height: 36)
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.white.opacity(searchFocused ? 0.24 : 0.14))
+                .fill(searchFocused ? AppTheme.chipFillStrong : AppTheme.chipFill)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .stroke(
-                    searchFocused ? accent.opacity(0.48) : Color.black.opacity(0.09),
+                    searchFocused ? accent.opacity(0.48) : AppTheme.hairline,
                     lineWidth: searchFocused ? 0.9 : 0.5
                 )
         )
@@ -450,16 +448,16 @@ struct HistoryView: View {
         } label: {
             Text(filter.title)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(active ? Color.white : Color.black.opacity(0.52))
+                .foregroundStyle(active ? AppTheme.onAccent : AppTheme.textBody)
                 .frame(maxWidth: .infinity)
                 .frame(height: 22)
                 .background(
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(active ? accent.opacity(0.92) : Color.white.opacity(0.14))
+                        .fill(active ? accent.opacity(0.92) : AppTheme.chipFill)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(active ? accent.opacity(0.52) : Color.black.opacity(0.08), lineWidth: 0.5)
+                        .stroke(active ? accent.opacity(0.52) : AppTheme.hairline, lineWidth: 0.5)
                 )
         }
         .buttonStyle(.plain)
@@ -579,10 +577,10 @@ struct HistoryView: View {
                     } label: {
                         Image(systemName: "arrow.up")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.black.opacity(0.62))
+                            .foregroundStyle(AppTheme.textBody)
                             .frame(width: 28, height: 28)
                             .background(.ultraThinMaterial, in: Circle())
-                            .overlay(Circle().stroke(Color.white.opacity(0.55), lineWidth: 0.5))
+                            .overlay(Circle().stroke(AppTheme.cardEdge, lineWidth: 0.5))
                     }
                     .buttonStyle(.plain)
                     .padding(12)
@@ -616,10 +614,10 @@ struct HistoryView: View {
         VStack(spacing: 9) {
             Image(systemName: "clipboard")
                 .font(.system(size: 30, weight: .light))
-                .foregroundStyle(Color.black.opacity(0.18))
+                .foregroundStyle(AppTheme.textGhost)
             Text(emptyStateText)
                 .font(.system(size: 12))
-                .foregroundStyle(Color.black.opacity(0.42))
+                .foregroundStyle(AppTheme.textMuted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 60)
@@ -650,9 +648,9 @@ struct HistoryView: View {
                                         HStack(spacing: 8) {
                                             Text(group.title)
                                                 .font(.system(size: 10.5, weight: .semibold))
-                                                .foregroundStyle(Color.black.opacity(0.42))
+                                                .foregroundStyle(AppTheme.textMuted)
                                             Rectangle()
-                                                .fill(Color.black.opacity(0.09))
+                                                .fill(AppTheme.hairline)
                                                 .frame(height: 0.5)
                                         }
                                         .padding(.horizontal, 14)
@@ -861,13 +859,13 @@ struct HistoryView: View {
         VStack(spacing: 9) {
             Image(systemName: downloadMonitorEnabled ? "arrow.down.doc" : "pause.circle")
                 .font(.system(size: 30, weight: .light))
-                .foregroundStyle(Color.black.opacity(0.18))
+                .foregroundStyle(AppTheme.textGhost)
             Text(downloadMonitorEnabled ? "监控目录中还没有下载文件" : "下载监控已关闭")
                 .font(.system(size: 12))
-                .foregroundStyle(Color.black.opacity(0.42))
+                .foregroundStyle(AppTheme.textMuted)
             Text(downloadFolderPath)
                 .font(.system(size: 10))
-                .foregroundStyle(Color.black.opacity(0.3))
+                .foregroundStyle(AppTheme.textMuted)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.horizontal, 28)
@@ -889,7 +887,7 @@ struct HistoryView: View {
             Text(message)
                 .font(.system(size: 11))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(Color.black.opacity(0.55))
+                .foregroundStyle(AppTheme.textBody)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 50)
@@ -901,18 +899,18 @@ struct HistoryView: View {
                  ? "\(viewModel.totalCount) 条记录"
                  : "\(viewModel.downloadTotalCount) 个文件\(viewModel.missingDownloadIDs.isEmpty ? "" : "（\(viewModel.missingDownloadIDs.count) 个失效）")")
                 .font(.system(size: 10))
-                .foregroundStyle(Color.black.opacity(0.34))
+                .foregroundStyle(AppTheme.textMuted)
             Spacer()
             if viewModel.mode == .downloads && !viewModel.selectedDownloads.isEmpty {
                 Button("快速查看") { viewModel.previewSelectedDownloads() }
                     .buttonStyle(.plain)
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.black.opacity(0.5))
+                    .foregroundStyle(AppTheme.textBody)
             }
             if viewModel.mode == .downloads && viewModel.selectedDownloadIDs.count > 1 {
                 Text("已选 \(viewModel.selectedDownloadIDs.count) 项")
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.black.opacity(0.42))
+                    .foregroundStyle(AppTheme.textMuted)
             }
             Button(marqueeMode ? "退出框选" : "框选") {
                 marqueeMode.toggle()
@@ -920,7 +918,7 @@ struct HistoryView: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(marqueeMode ? accent : Color.black.opacity(0.38))
+            .foregroundStyle(marqueeMode ? accent : AppTheme.textMuted)
             if viewModel.mode == .downloads && viewModel.hasMissingDownloads {
                 Button("清理失效") { viewModel.clearMissingDownloads() }
                     .buttonStyle(.plain)
@@ -932,12 +930,12 @@ struct HistoryView: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(Color.black.opacity(0.38))
+            .foregroundStyle(AppTheme.textMuted)
             .disabled(viewModel.mode == .clipboard ? viewModel.totalCount == 0 : viewModel.downloadTotalCount == 0)
         }
         .padding(.horizontal, 14)
         .frame(height: 26)
-        .background(Color.white.opacity(0.025))
+        .background(AppTheme.fillFaint)
     }
 }
 
