@@ -1,0 +1,45 @@
+name: OneBox
+
+options:
+  bundleIdPrefix: com.liu
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGNING_ALLOWED: NO
+
+targets:
+  OneBox:
+    type: application
+    platform: macOS
+    sources:
+      - path: OneBox
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.liu.onebox
+        PRODUCT_NAME: OneBox
+        INFOPLIST_FILE: OneBox/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - sdk: libsqlite3.tbd
+      - sdk: Carbon.framework
+      - sdk: ApplicationServices.framework
+      - sdk: QuickLookUI.framework
+      - sdk: QuickLookThumbnailing.framework
+
+schemes:
+  OneBox:
+    build:
+      targets:
+        OneBox: all
+    run:
+      config: Debug

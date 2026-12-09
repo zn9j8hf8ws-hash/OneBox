@@ -1,0 +1,11 @@
+.DS_Store
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# 本地数据，永不提交
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db

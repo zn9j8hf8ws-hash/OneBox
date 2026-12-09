@@ -1,0 +1,302 @@
+import AppKit
+import SwiftUI
+
+struct SettingsView: View {
+    let onClearAll: () -> Void
+
+    @AppStorage("retentionDays") private var retentionDays = 1
+    @AppStorage("clipboardMonitorEnabled") private var clipboardMonitorEnabled = true
+    @AppStorage("capsuleEnabled") private var capsuleEnabled = true
+    @AppStorage("capsulePreview") private var capsulePreview = false
+    @AppStorage("capsuleDuration") private var capsuleDuration = 1.5
+    @AppStorage("glassOpacity") private var glassOpacity = 0.55
+    @AppStorage("glassHighlightOpacity") private var glassHighlightOpacity = 0.42
+    @AppStorage("glassLiquidIntensity") private var glassLiquidIntensity = 0.65
+    @AppStorage("showScrollTopButton") private var showScrollTopButton = true
+    @AppStorage("showDockIcon") private var showDockIcon = false
+    @AppStorage("hideMenuBarIcon") private var hideMenuBarIcon = false
+    @AppStorage("silentStart") private var silentStart = false
+    @AppStorage("edgeDocking") private var edgeDocking = false
+    @AppStorage("sequentialMode") private var sequentialMode = false
+    @AppStorage("deduplicate") private var deduplicate = true
+    @AppStorage("moveToTopAfterPaste") private var moveToTopAfterPaste = true
+    @AppStorage("accentColor") private var accentColor = AccentTheme.blue.rawValue
+    @AppStorage("downloadMonitorEnabled") private var downloadMonitorEnabled = true
+    @AppStorage("downloadFolderPath") private var downloadFolderPath = AppPaths.defaultDownloadFolderPath
+    @AppStorage("downloadRetentionDays") private var downloadRetentionDays = 7
+    @AppStorage("downloadRecursive") private var downloadRecursive = false
+    @AppStorage("downloadMoveAfterImport") private var downloadMoveAfterImport = false
+    @AppStorage("downloadMoveDestination") private var downloadMoveDestination = ""
+    @AppStorage("autoFadeOnHover") private var autoFadeOnHover = false
+    @AppStorage("idleOpacity") private var idleOpacity = 0.72
+    @AppStorage("sortNewestFirst") private var sortNewestFirst = true
+    @AppStorage("showCopyGroup") private var showCopyGroup = true
+    @AppStorage("showDownloadGroup") private var showDownloadGroup = true
+    @AppStorage("windowAboveFullScreen") private var windowAboveFullScreen = false
+    @AppStorage("marqueeSelectionEnabled") private var marqueeSelectionEnabled = true
+    @AppStorage("dragSuccessAnimation") private var dragSuccessAnimation = true
+    @AppStorage("releaseThumbnailWhenIdle") private var releaseThumbnailWhenIdle = true
+    @State private var launchAtLogin = LaunchAtLoginService.isEnabled
+    @State private var confirmClear = false
+    @State private var mainHotKeyDisplay = HotKeySpec.main.display
+    @State private var sequentialHotKeyDisplay = HotKeySpec.sequential.display
+    @State private var snippetsHotKeyDisplay = HotKeySpec.snippets.display
+
+    var body: some View {
+        Form {
+            Section("常规") {
+                Toggle("在 Dock 中显示 OneBox", isOn: $showDockIcon)
+                Toggle("隐藏菜单栏图标", isOn: $hideMenuBarIcon)
+                Toggle("开机自启动", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { value in
+                        try? LaunchAtLoginService.setEnabled(value)
+                    }
+                Toggle("静默启动", isOn: $silentStart)
+                Toggle("贴边自动收纳", isOn: $edgeDocking)
+                Toggle("显示回到顶部按钮", isOn: $showScrollTopButton)
+                Picker("排序方式", selection: $sortNewestFirst) {
+                    Text("最新在前").tag(true)
+                    Text("最旧在前").tag(false)
+                }
+                Toggle("显示复制分组", isOn: $showCopyGroup)
+                Toggle("显示下载分组", isOn: $showDownloadGroup)
+                Toggle("窗口高于全屏应用", isOn: $windowAboveFullScreen)
+                Toggle("启用鼠标框选", isOn: $marqueeSelectionEnabled)
+                Toggle("拖拽成功弹性动画", isOn: $dragSuccessAnimation)
+                Toggle("后台闲置释放图片缓存", isOn: $releaseThumbnailWhenIdle)
+                HStack {
+                    Text("显示 OneBox")
+                    Spacer()
+                    HotKeyRecorderButton(display: mainHotKeyDisplay) { spec in
+                        spec.save(prefix: "mainHotKey")
+                        mainHotKeyDisplay = spec.display
+                        NotificationCenter.default.post(name: .oneBoxHotKeyChanged, object: nil)
+                    }
+                }
+            }
+
+            Section("剪贴板") {
+                Toggle("启用剪贴监听", isOn: $clipboardMonitorEnabled)
+                Picker("保存时长", selection: $retentionDays) {
+                    Text("1 天").tag(1)
+                    Text("3 天").tag(3)
+                    Text("7 天").tag(7)
+                    Text("15 天").tag(15)
+                }
+                Toggle("复制提示胶囊", isOn: $capsuleEnabled)
+                Toggle("显示内容预览", isOn: $capsulePreview)
+                Picker("胶囊停留时间", selection: $capsuleDuration) {
+                    Text("1 秒").tag(1.0)
+                    Text("1.5 秒").tag(1.5)
+                    Text("2 秒").tag(2.0)
+                    Text("3 秒").tag(3.0)
+                }
+                Toggle("顺序粘贴模式", isOn: $sequentialMode)
+                HStack {
+                    Text("顺序粘贴快捷键")
+                    Spacer()
+                    HotKeyRecorderButton(display: sequentialHotKeyDisplay) { spec in
+                        spec.save(prefix: "sequentialHotKey")
+                        sequentialHotKeyDisplay = spec.display
+                        NotificationCenter.default.post(name: .oneBoxHotKeyChanged, object: nil)
+                    }
+                }
+                Toggle("重复内容合并", isOn: $deduplicate)
+                Toggle("粘贴后置顶第一条", isOn: $moveToTopAfterPaste)
+                HStack {
+                    Text("常用语快捷键")
+                    Spacer()
+                    HotKeyRecorderButton(display: snippetsHotKeyDisplay) { spec in
+                        spec.save(prefix: "snippetsHotKey")
+                        snippetsHotKeyDisplay = spec.display
+                        NotificationCenter.default.post(name: .oneBoxHotKeyChanged, object: nil)
+                    }
+                }
+            }
+
+            Section("外观") {
+                Picker("强调色", selection: $accentColor) {
+                    ForEach(AccentTheme.allCases) { theme in
+                        Text(theme.title).tag(theme.rawValue)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("白底透明度")
+                        Spacer()
+                        Text("\(Int(glassOpacity * 100))%")
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $glassOpacity, in: 0...0.95)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("玻璃高光")
+                        Spacer()
+                        Text("\(Int(glassHighlightOpacity * 100))%")
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $glassHighlightOpacity, in: 0...1)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("折射强度")
+                        Spacer()
+                        Text("\(Int(glassLiquidIntensity * 100))%")
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $glassLiquidIntensity, in: 0...1)
+                }
+                Toggle("鼠标离开时降低透明度", isOn: $autoFadeOnHover)
+                if autoFadeOnHover {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("离开透明度")
+                            Spacer()
+                            Text("\(Int(idleOpacity * 100))%")
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: $idleOpacity, in: 0.25...0.95)
+                    }
+                }
+            }
+
+            Section("下载监控") {
+                Toggle("监控下载文件夹", isOn: $downloadMonitorEnabled)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("监控文件夹")
+                        Spacer()
+                        Button("选择…") { chooseDownloadFolder() }
+                    }
+                    Text(downloadFolderPath)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Picker("下载记录保存", selection: $downloadRetentionDays) {
+                    Text("3 天").tag(3)
+                    Text("7 天").tag(7)
+                    Text("15 天").tag(15)
+                    Text("30 天").tag(30)
+                }
+                Toggle("递归监听子文件夹", isOn: $downloadRecursive)
+                Toggle("入库后自动移动文件", isOn: $downloadMoveAfterImport)
+                if downloadMoveAfterImport {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("移动目标文件夹")
+                            Spacer()
+                            Button("选择…") { chooseDownloadDestination() }
+                        }
+                        Text(downloadMoveDestination.isEmpty ? "尚未选择" : downloadMoveDestination)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                Text("只记录启用监控后新出现并写入稳定的文件；清空下载列表不会删除磁盘文件。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("数据") {
+                Button("清空全部记录", role: .destructive) {
+                    confirmClear = true
+                }
+                Button("从 TieZ 导入历史") {
+                    NotificationCenter.default.post(name: .oneBoxImportTieZHistory, object: nil)
+                }
+                Text("所有记录只保存在本机。置顶记录不会被自动清理。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("权限") {
+                HStack {
+                    Text("辅助功能权限")
+                    Spacer()
+                    Button("打开设置") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+                Text("用于全局快捷键兜底和自动粘贴。修改后退出并重新打开 OneBox。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 430, height: 510)
+        .preferredColorScheme(.light)
+        .disableFocusEffects()
+        .onChange(of: retentionDays) { _ in notifySettingsChanged() }
+        .onChange(of: clipboardMonitorEnabled) { _ in notifySettingsChanged() }
+        .onChange(of: capsuleEnabled) { _ in notifySettingsChanged() }
+        .onChange(of: capsulePreview) { _ in notifySettingsChanged() }
+        .onChange(of: capsuleDuration) { _ in notifySettingsChanged() }
+        .onChange(of: glassOpacity) { _ in notifySettingsChanged() }
+        .onChange(of: glassHighlightOpacity) { _ in notifySettingsChanged() }
+        .onChange(of: glassLiquidIntensity) { _ in notifySettingsChanged() }
+        .onChange(of: showScrollTopButton) { _ in notifySettingsChanged() }
+        .onChange(of: showDockIcon) { _ in notifySettingsChanged() }
+        .onChange(of: hideMenuBarIcon) { _ in notifySettingsChanged() }
+        .onChange(of: silentStart) { _ in notifySettingsChanged() }
+        .onChange(of: edgeDocking) { _ in notifySettingsChanged() }
+        .onChange(of: sequentialMode) { _ in notifySettingsChanged() }
+        .onChange(of: deduplicate) { _ in notifySettingsChanged() }
+        .onChange(of: moveToTopAfterPaste) { _ in notifySettingsChanged() }
+        .onChange(of: accentColor) { _ in notifySettingsChanged() }
+        .onChange(of: downloadMonitorEnabled) { _ in notifySettingsChanged() }
+        .onChange(of: downloadFolderPath) { _ in notifySettingsChanged() }
+        .onChange(of: downloadRetentionDays) { _ in notifySettingsChanged() }
+        .onChange(of: downloadRecursive) { _ in notifySettingsChanged() }
+        .onChange(of: downloadMoveAfterImport) { _ in notifySettingsChanged() }
+        .onChange(of: downloadMoveDestination) { _ in notifySettingsChanged() }
+        .onChange(of: autoFadeOnHover) { _ in notifySettingsChanged() }
+        .onChange(of: idleOpacity) { _ in notifySettingsChanged() }
+        .onChange(of: sortNewestFirst) { _ in notifySettingsChanged() }
+        .onChange(of: showCopyGroup) { _ in notifySettingsChanged() }
+        .onChange(of: showDownloadGroup) { _ in notifySettingsChanged() }
+        .onChange(of: windowAboveFullScreen) { _ in notifySettingsChanged() }
+        .onChange(of: marqueeSelectionEnabled) { _ in notifySettingsChanged() }
+        .onChange(of: dragSuccessAnimation) { _ in notifySettingsChanged() }
+        .alert("清空全部记录？", isPresented: $confirmClear) {
+            Button("取消", role: .cancel) {}
+            Button("清空", role: .destructive) { onClearAll() }
+        } message: {
+            Text("这会删除 OneBox 中保存的全部剪贴板历史，无法撤销。")
+        }
+    }
+
+    private func notifySettingsChanged() {
+        NotificationCenter.default.post(name: .oneBoxSettingsChanged, object: nil)
+    }
+
+    private func chooseDownloadFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: downloadFolderPath)
+        if panel.runModal() == .OK, let url = panel.url {
+            downloadFolderPath = url.path
+        }
+    }
+
+    private func chooseDownloadDestination() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        if !downloadMoveDestination.isEmpty {
+            panel.directoryURL = URL(fileURLWithPath: downloadMoveDestination)
+        }
+        if panel.runModal() == .OK, let url = panel.url {
+            downloadMoveDestination = url.path
+        }
+    }
+}
