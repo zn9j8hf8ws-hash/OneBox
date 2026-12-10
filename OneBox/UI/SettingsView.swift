@@ -43,6 +43,8 @@ struct SettingsView: View {
     @State private var mainHotKeyDisplay = HotKeySpec.main.display
     @State private var sequentialHotKeyDisplay = HotKeySpec.sequential.display
     @State private var snippetsHotKeyDisplay = HotKeySpec.snippets.display
+    @State private var menuPreferences = FinderMenuPreferences.load()
+    @State private var extensionStatus = FinderExtensionStatus.current()
 
     var body: some View {
         Form {
@@ -244,9 +246,43 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
+
+            Section("访达扩展") {
+                HStack {
+                    Text("右键菜单状态")
+                    Spacer()
+                    Text(extensionStatusText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(extensionStatus == .enabled ? Color.green : Color.orange)
+                    if extensionStatus != .enabled {
+                        Button("去开启") { FinderExtensionStatus.openExtensionSettings() }
+                    }
+                }
+                Toggle("显示「新建」", isOn: $menuPreferences.showNew)
+                Toggle("新建表格.xlsx", isOn: $menuPreferences.newSpreadsheet)
+                    .padding(.leading, 12)
+                    .disabled(!menuPreferences.showNew)
+                Toggle("新建文档.docx", isOn: $menuPreferences.newDocument)
+                    .padding(.leading, 12)
+                    .disabled(!menuPreferences.showNew)
+                Toggle("新建文本.txt", isOn: $menuPreferences.newText)
+                    .padding(.leading, 12)
+                    .disabled(!menuPreferences.showNew)
+                Toggle("复制文件名", isOn: $menuPreferences.showCopyName)
+                Toggle("复制完整路径", isOn: $menuPreferences.showCopyPath)
+                Toggle("批量打印", isOn: $menuPreferences.showPrint)
+                Toggle("打印前先确认", isOn: Binding(
+                    get: { !UserDefaults.standard.bool(forKey: "printSkipConfirm") },
+                    set: { UserDefaults.standard.set(!$0, forKey: "printSkipConfirm") }
+                ))
+                Toggle("存入 OneBox", isOn: $menuPreferences.showStore)
+                Text("右键菜单项在 Finder 里即时生效。首次往桌面新建文件时，系统会询问一次文件访问权限。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 430, height: 510)
+        .frame(width: 430, height: 620)
         .disableFocusEffects()
         .onChange(of: retentionDays) { _ in notifySettingsChanged() }
         .onChange(of: clipboardMonitorEnabled) { _ in notifySettingsChanged() }
@@ -279,11 +315,23 @@ struct SettingsView: View {
         .onChange(of: windowAboveFullScreen) { _ in notifySettingsChanged() }
         .onChange(of: marqueeSelectionEnabled) { _ in notifySettingsChanged() }
         .onChange(of: dragSuccessAnimation) { _ in notifySettingsChanged() }
+        .onChange(of: menuPreferences) { value in
+            value.save()
+        }
+        .onAppear { extensionStatus = FinderExtensionStatus.current() }
         .alert("清空全部记录？", isPresented: $confirmClear) {
             Button("取消", role: .cancel) {}
             Button("清空", role: .destructive) { onClearAll() }
         } message: {
             Text("这会删除 OneBox 中保存的全部剪贴板历史，无法撤销。")
+        }
+    }
+
+    private var extensionStatusText: String {
+        switch extensionStatus {
+        case .enabled: return "已启用"
+        case .disabled: return "未启用"
+        case .missing: return "未安装"
         }
     }
 

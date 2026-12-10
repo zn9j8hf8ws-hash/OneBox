@@ -4,7 +4,7 @@
 
 用 `⌥F` 唤起一个悬在桌面上的毛玻璃窗口，键盘选一条按回车就粘贴到刚才的输入框里；`⌥⇧V` 依次粘贴队列里的下一条；`⌥⇧S` 呼出常用语，一点就把常用话术贴出去。
 
-![Version](https://img.shields.io/badge/version-0.2.0-blue)
+![Version](https://img.shields.io/badge/version-0.3.0-blue)
 
 ## 为什么做这个
 
@@ -105,6 +105,20 @@ OneBox 的取舍很明确：
 - 三个独立全局快捷键，可录制自定义（主窗口 / 顺序粘贴 / 常用语）。
 - 双通道热键：优先 Carbon `RegisterEventHotKey`，同时用 `NSEvent` 全局监听兜底（需辅助功能权限）。
 
+### 七、Finder 右键菜单
+
+装好之后，Finder 里任意文件夹（含桌面空白处）右键多一个 **OneBox** 子菜单：
+
+- **新建文件**：`新建表格.xlsx` / `新建文档.docx` / `新建文本.txt`，直接建在你右键的那个目录。同名自动递增为 `新建表格2.xlsx`、`新建表格3.xlsx`。
+- **复制文件名 / 复制完整路径**：多选后一次复制成多行，做清单、贴目录时省事。
+- **批量打印**：多选 PDF 或图片，弹一个确认窗——列出文件名与页数、可以逐条勾掉、打印时逐条显示成功或失败。
+- **存入 OneBox**：把选中的图片存进剪贴板历史，其他文件存成文件记录（只记路径，不复制原文件）。
+- **保存到常用语**（走「服务」菜单）：在任意 App 里选中文字 → 右键 → 服务 → 保存到 OneBox 常用语，标题默认取首行前 20 字，可改、可选分组。
+
+新建的 docx / xlsx 不依赖任何模板文件：最小的 OOXML 结构在运行时拼出来（约 1.4 KB / 2.2 KB），txt 为 0 字节。所以仓库里没有一个 docx 模板，改结构也只需要改代码。
+
+架构上，Finder 扩展只做两件事：显示菜单、把点击变成一条 `onebox://` URL。落盘、写库、弹窗全部由主程序执行，扩展不读数据库，因此**不需要 App Group，数据目录也不迁移**。
+
 ## 快捷键
 
 | 快捷键 | 作用 |
@@ -148,6 +162,10 @@ xattr -cr /Applications/OneBox.app
 
 > 修改辅助功能权限后需退出并重新打开 OneBox 才生效。
 
+3. **启用访达扩展**：系统设置 → 通用 → 登录项与扩展 → 访达扩展，勾上 OneBox。开启后右键菜单才会出现；没开启时主窗口顶部会有一条提示，点「去开启」直达。
+
+> 首次往桌面、文稿、下载这三个目录新建文件时，系统会弹一次「OneBox 想访问…」的询问，允许后不再重复询问。
+
 ## 从源码构建
 
 依赖 [XcodeGen](https://github.com/yonaskolb/XcodeGen)：`brew install xcodegen`。
@@ -162,10 +180,20 @@ xcodebuild -project OneBox.xcodeproj -scheme OneBox -configuration Release build
 工程配置（`project.yml`）：
 
 - 部署目标 macOS 13.0，Swift 5，Bundle ID `com.liu.onebox`
-- 关闭 App Sandbox、关闭 Hardened Runtime、不签名
+- 主程序关闭 App Sandbox、关闭 Hardened Runtime、构建时不签名
+- Finder 扩展（`com.liu.onebox.FinderSyncExt`）必须沙盒 + 有签名，否则 `pluginkit` 不会注册它
 - 链接 `libsqlite3`、`Carbon`、`ApplicationServices`、`QuickLookUI`、`QuickLookThumbnailing`
 
-改 Bundle ID 的话，登录项和 UserDefaults 域都会跟着变，注意一并调整。
+改 Bundle ID 的话，登录项、UserDefaults 域、扩展 ID 都要跟着变，注意一并调整。
+
+一键构建部署（编译 → 签主程序和扩展 → 装到 /Applications → 注册扩展 → 启动）：
+
+```sh
+./scripts/deploy.sh
+# 想换证书：CODE_SIGN_IDENTITY="Apple Development: 你的邮箱 (TEAMID)" ./scripts/deploy.sh
+```
+
+签名这一步不能省。扩展用 adhoc 签名时 `pluginkit` 根本不认，右键菜单永远不会出现；辅助功能授权也会每次重新编译后失效。
 
 ## 项目结构
 
@@ -189,10 +217,15 @@ OneBox/
 │   ├── GlobalHotKeyMonitor.swift   NSEvent 全局监听兜底
 │   ├── EdgeDockingController.swift 贴边收纳状态机
 │   ├── LaunchAtLoginService.swift  开机自启动
+│   ├── FinderBridge.swift          onebox:// 路由：新建、存入、批量打印
+│   ├── NewFileMaker.swift          空白 docx/xlsx/txt 生成、同名递增
+│   ├── FinderMenuPreferences.swift 右键菜单项开关（JSON，主程序写、扩展读）
+│   ├── FinderExtensionStatus.swift 用 pluginkit 查询扩展开关
 │   └── TieZImportService.swift     从 TieZ 只读导入旧历史
 ├── Support/
 │   ├── HotKeySpec.swift            快捷键描述、持久化、录制控件
-│   └── Notifications.swift         应用内通知名
+│   ├── Notifications.swift         应用内通知名
+│   └── ZipStoreWriter.swift        极简 ZIP 写入器（存储模式，无三方依赖）
 └── UI/
     ├── HistoryView.swift           主界面（搜索、筛选、分组、右键菜单、下载视图）
     ├── HistoryViewModel.swift      选中态、增删改、粘贴、重载
@@ -204,9 +237,13 @@ OneBox/
     ├── AppearanceRuntime.swift     主题与减弱透明落到 NSApp 外观
     ├── GlassBackground.swift       毛玻璃四层底板 + 卡片样式修饰器
     └── ...
+FinderSyncExt/
+├── FinderSync.swift                Finder 右键菜单，只发 onebox:// 请求
+├── Info.plist                      NSExtensionPointIdentifier = com.apple.FinderSync
+└── FinderSyncExt.entitlements      沙盒（pluginkit 只认沙盒扩展）
 ```
 
-约 7,500 行 Swift，无第三方运行时依赖；UI 用 SwiftUI，窗口/热键/粘贴等底层走 AppKit。
+约 9,100 行 Swift，无第三方运行时依赖；UI 用 SwiftUI，窗口/热键/粘贴等底层走 AppKit。
 
 ## 数据存储
 
@@ -282,10 +319,15 @@ sqlite3 ~/Library/Application\ Support/OneBox/onebox.sqlite "select * from clips
 - **「未分组」固定在最后**，不能拖到其他分组前。
 - **四列网格只对特定内容生效**：≥4 行、每行 ≤22 字、无中文标点时才排版成网格，否则按普通段落显示。
 - **窗口圆角由系统决定**：无边框浮窗做不出真正自定义的 12px 圆角。
-- 只在 macOS 13 及以上测试过。
+- **批量打印只覆盖 PDF 和图片**：Word / Excel 需要自家应用渲染，OneBox 不代劳，清单里会标出来。
+- **右键存入的记录会被保留期清理**：和普通复制一样按天数清，不会自动置顶。
+- **Docx / Xlsx 是极简结构**：空白页、无样式、无内置字体设置，打开后自己调格式。
+- **Finder 扩展需手动启用**：系统规定，装完要去「登录项与扩展」打开。
+- 只在 macOS 13 及以上测试过（扩展在 macOS 26 上验证）。
 
 ## 路线图
 
+- [ ] 右键菜单自定义动作（目前固定四类）
 - [ ] 常用语折叠状态持久化
 - [ ] 常用语导出 / 导入（JSON）
 - [ ] 剪贴板条目支持标签与更细筛选

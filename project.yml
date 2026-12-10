@@ -35,11 +35,36 @@ targets:
       - sdk: ApplicationServices.framework
       - sdk: QuickLookUI.framework
       - sdk: QuickLookThumbnailing.framework
+      - target: FinderSyncExt
+        embed: true
+
+  FinderSyncExt:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: FinderSyncExt
+        excludes:
+          - Info.plist
+      - path: OneBox/Models/NewFileKind.swift
+      - path: OneBox/Services/FinderMenuPreferences.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.liu.onebox.FinderSyncExt
+        PRODUCT_NAME: FinderSyncExt
+        PRODUCT_MODULE_NAME: FinderSyncExt
+        INFOPLIST_FILE: FinderSyncExt/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: YES
+    dependencies:
+      - sdk: FinderSync.framework
 
 schemes:
   OneBox:
     build:
       targets:
         OneBox: all
+        FinderSyncExt: all
     run:
       config: Debug

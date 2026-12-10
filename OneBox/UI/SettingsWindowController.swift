@@ -4,7 +4,7 @@ import SwiftUI
 final class SettingsWindowController: NSWindowController {
     init(onClearAll: @escaping () -> Void) {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 430, height: 510),
+            contentRect: NSRect(x: 0, y: 0, width: 430, height: 620),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false

@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import Carbon
 import Foundation
 
 @MainActor
@@ -28,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quickLookController: QuickLookController!
     private var settingsWindowController: SettingsWindowController?
     private var snippetsWindowController: SnippetsWindowController?
+    private var snippetSaver: SnippetSaver?
+    private var finderBridge: FinderBridge?
     private var settingsObserver: NSObjectProtocol?
     private var pinnedObserver: NSObjectProtocol?
     private var hotKeyObserver: NSObjectProtocol?
@@ -138,6 +141,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quickLookController = QuickLookController()
 
         capsuleController = CapsuleWindowController()
+
+        snippetSaver = SnippetSaver(viewModel: viewModel)
+        finderBridge = FinderBridge(database: database, imageStore: imageStore, viewModel: viewModel) { [weak self] message in
+            let payload = CapsulePayload(kind: .file, sourceApp: "OneBox", preview: message)
+            self?.capsuleController.show(payload, duration: 2.2)
+        }
+        NSApp.servicesProvider = self
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleGetURL(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
         monitor = ClipboardMonitor(imageStore: imageStore)
         monitor.onCapture = { [weak self] item in
             self?.handleCapturedItem(item)
@@ -290,6 +306,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 self?.showMainWindow()
             }
+        }
+    }
+
+    @objc private func handleGetURL(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
+        guard let value = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+              let url = URL(string: value) else { return }
+        Task { @MainActor in
+            self.finderBridge?.handle(url)
+        }
+    }
+
+    /// 服务菜单：把任意 App 里选中的文字存成常用语。
+    @objc func saveTextToSnippets(
+        _ pboard: NSPasteboard,
+        userData: String,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>?
+    ) {
+        guard let text = pboard.string(forType: .string) else {
+            error?.pointee = "没有读到选中的文字" as NSString
+            return
+        }
+        Task { @MainActor in
+            self.snippetSaver?.present(text: text)
         }
     }
 

@@ -28,6 +28,8 @@ struct HistoryView: View {
     @State private var marqueeStart: CGPoint?
     @State private var marqueeCurrent: CGPoint?
     @State private var autoPasteTrusted = AXIsProcessTrusted()
+    @State private var finderExtensionEnabled = FinderExtensionStatus.current() == .enabled
+    @State private var finderBannerDismissed = UserDefaults.standard.bool(forKey: "finderBannerDismissed")
     @State private var marqueeMode = false
     @State private var isDropTarget = false
 
@@ -51,6 +53,9 @@ struct HistoryView: View {
                 header
                 if !autoPasteTrusted {
                     autoPasteBanner
+                }
+                if !finderExtensionEnabled && !finderBannerDismissed {
+                    finderBanner
                 }
                 modeBar
                 searchBar
@@ -119,6 +124,7 @@ struct HistoryView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             autoPasteTrusted = AXIsProcessTrusted()
+            finderExtensionEnabled = FinderExtensionStatus.current() == .enabled
         }
         .onReceive(NotificationCenter.default.publisher(for: .oneBoxFocusSearch)) { _ in
             searchFocused = true
@@ -253,6 +259,35 @@ struct HistoryView: View {
         .background(Color.orange.opacity(0.08))
     }
 
+
+    private var finderBanner: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "cursorarrow.click.2")
+                .foregroundStyle(Color.orange)
+            Text("Finder 右键菜单未启用")
+                .font(.system(size: 10))
+                .foregroundStyle(AppTheme.textBody)
+            Spacer()
+            Button("去开启") {
+                FinderExtensionStatus.openExtensionSettings()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(accent)
+            Button {
+                finderBannerDismissed = true
+                UserDefaults.standard.set(true, forKey: "finderBannerDismissed")
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(AppTheme.textMuted)
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 6)
+        .background(Color.orange.opacity(0.08))
+    }
 
     private var modeBar: some View {
         HStack(spacing: 6) {
