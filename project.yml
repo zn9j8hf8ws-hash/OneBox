@@ -47,6 +47,7 @@ targets:
           - Info.plist
       - path: OneBox/Models/NewFileKind.swift
       - path: OneBox/Services/FinderMenuPreferences.swift
+      - path: OneBox/Services/BridgeChannel.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.liu.onebox.FinderSyncExt

@@ -1,12 +1,69 @@
 import Cocoa
+import os
 import FinderSync
 
-/// Finder 右键菜单。这里只负责显示菜单和把请求转成 onebox:// URL，
+/// Finder 右键菜单。这里只负责显示菜单和把点击转成一条请求，
 /// 真正的新建、写库、打印全部交给主程序，扩展不碰文件内容也不碰数据库。
+///
+/// 菜单按用户要求做成平的，所有功能直接挂在返回的菜单上，少一次展开。
+/// Finder 会把菜单项复制后再投递，representedObject 存活不了，只有 tag 能带回点击。
+/// 参考 RClick：NSMenuItem.tag 存序号，点击时按 tag 反查命令。
+enum FinderMenuCommand: Int {
+    case newSpreadsheet = 1
+    case newDocument = 2
+    case newText = 3
+    case copyNames = 4
+    case copyPaths = 5
+    case print = 6
+    case store = 7
+
+    static func newFile(_ kind: NewFileKind) -> FinderMenuCommand {
+        switch kind {
+        case .spreadsheet: return .newSpreadsheet
+        case .document: return .newDocument
+        case .text: return .newText
+        }
+    }
+
+    var newFileKind: NewFileKind? {
+        switch self {
+        case .newSpreadsheet: return .spreadsheet
+        case .newDocument: return .document
+        case .newText: return .text
+        default: return nil
+        }
+    }
+}
+
 final class FinderSync: FIFinderSync {
+
+    private let logger = Logger(subsystem: "com.liu.onebox", category: "FinderSyncExt")
+    private var ackObserver: NSObjectProtocol?
+    private var ackTimer: Timer?
+    private var pendingAckID: String?
+
     override init() {
         super.init()
         FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
+        ackObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(BridgeChannel.ackName),
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self,
+                  let identifier = notification.userInfo?["id"] as? String,
+                  identifier == self.pendingAckID else { return }
+            self.ackTimer?.invalidate()
+            self.ackTimer = nil
+            self.pendingAckID = nil
+        }
+    }
+
+    deinit {
+        if let ackObserver {
+            DistributedNotificationCenter.default().removeObserver(ackObserver)
+        }
+        ackTimer?.invalidate()
     }
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
@@ -28,66 +85,44 @@ final class FinderSync: FIFinderSync {
         FIFinderSyncController.default().targetedURL()
     }
 
-    /// 扩展跑在沙盒里，判断不了外部目录的写权限，这里不做预判，
-    /// 真正写不进去时由主程序给出明确提示。
-    private var canWriteToTarget: Bool {
-        targetDirectory != nil
-    }
-
     private func makeMenu() -> NSMenu {
-        let root = NSMenu(title: "")
-        root.autoenablesItems = false
-
-        let top = NSMenuItem(title: "OneBox", action: nil, keyEquivalent: "")
-        let submenu = NSMenu(title: "OneBox")
-        submenu.autoenablesItems = false
-        top.submenu = submenu
-        root.addItem(top)
+        let menu = NSMenu(title: "")
+        menu.autoenablesItems = false
 
         let preferences = FinderMenuPreferences.load()
-
-        if preferences.showNew && preferences.showsAnyNewKind {
-            let newParent = NSMenuItem(title: "新建", action: nil, keyEquivalent: "")
-            let newMenu = NSMenu(title: "新建")
-            newMenu.autoenablesItems = false
-            for kind in NewFileKind.allCases where preferences.isNewKindEnabled(kind) {
-                let item = NSMenuItem(title: kind.menuTitle, action: #selector(performAction(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = "new:\(kind.rawValue)"
-                item.isEnabled = canWriteToTarget
-                newMenu.addItem(item)
-            }
-            newParent.submenu = newMenu
-            newParent.isEnabled = canWriteToTarget
-            submenu.addItem(newParent)
-            submenu.addItem(.separator())
-        }
-
         let hasSelection = !selectedURLs.isEmpty
-        if preferences.showCopyName {
-            submenu.addItem(actionItem("复制文件名", represented: "copy:names", enabled: true))
+        let hasDirectory = targetDirectory != nil
+
+        if preferences.showNew {
+            for kind in NewFileKind.allCases where preferences.isNewKindEnabled(kind) {
+                menu.addItem(actionItem(kind.menuTitle, command: .newFile(kind), enabled: hasDirectory))
+            }
         }
-        if preferences.showCopyPath {
-            submenu.addItem(actionItem("复制完整路径", represented: "copy:paths", enabled: true))
+
+        if preferences.showCopyName || preferences.showCopyPath {
+            if preferences.showCopyName {
+                menu.addItem(actionItem("复制文件名", command: .copyNames, enabled: true))
+            }
+            if preferences.showCopyPath {
+                menu.addItem(actionItem("复制完整路径", command: .copyPaths, enabled: true))
+            }
         }
 
         if preferences.showPrint {
-            submenu.addItem(.separator())
-            submenu.addItem(actionItem("批量打印…", represented: "print", enabled: hasSelection))
+            menu.addItem(actionItem("批量打印…", command: .print, enabled: hasSelection))
         }
 
         if hasSelection && preferences.showStore {
-            submenu.addItem(.separator())
-            submenu.addItem(actionItem("存入 OneBox", represented: "store", enabled: true))
+            menu.addItem(actionItem("存入 OneBox", command: .store, enabled: true))
         }
 
-        return root
+        return menu
     }
 
-    private func actionItem(_ title: String, represented: String, enabled: Bool) -> NSMenuItem {
+    private func actionItem(_ title: String, command: FinderMenuCommand, enabled: Bool) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: #selector(performAction(_:)), keyEquivalent: "")
         item.target = self
-        item.representedObject = represented
+        item.tag = command.rawValue
         item.isEnabled = enabled
         return item
     }
@@ -95,25 +130,46 @@ final class FinderSync: FIFinderSync {
     // MARK: - 动作
 
     @objc private func performAction(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String else { return }
-        let parts = raw.split(separator: ":").map(String.init)
-        guard let command = parts.first else { return }
+        guard let command = FinderMenuCommand(rawValue: sender.tag) else {
+            logger.error("click without command: tag=\(sender.tag)")
+            return
+        }
+        logger.info("click: \(String(describing: command))")
+
+        if let kind = command.newFileKind {
+            submit(BridgeRequest(
+                action: "new",
+                type: kind.rawValue,
+                directory: targetDirectory?.path,
+                items: nil,
+                text: nil
+            ))
+            return
+        }
 
         switch command {
-        case "new":
-            guard let kind = parts.last, let directory = targetDirectory?.path else { return }
-            send("new", items: [
-                URLQueryItem(name: "type", value: kind),
-                URLQueryItem(name: "dir", value: directory)
-            ])
-        case "copy":
-            copyToPasteboard(paths: parts.last == "paths")
-        case "print":
+        case .copyNames:
+            copyToPasteboard(paths: false)
+        case .copyPaths:
+            copyToPasteboard(paths: true)
+        case .print:
             guard !selectedURLs.isEmpty else { return }
-            send("print", items: selectedURLs.map { URLQueryItem(name: "item", value: $0.path) })
-        case "store":
+            submit(BridgeRequest(
+                action: "print",
+                type: nil,
+                directory: nil,
+                items: selectedURLs.map(\.path),
+                text: nil
+            ))
+        case .store:
             guard !selectedURLs.isEmpty else { return }
-            send("store", items: selectedURLs.map { URLQueryItem(name: "item", value: $0.path) })
+            submit(BridgeRequest(
+                action: "store",
+                type: nil,
+                directory: nil,
+                items: selectedURLs.map(\.path),
+                text: nil
+            ))
         default:
             break
         }
@@ -134,14 +190,28 @@ final class FinderSync: FIFinderSync {
         pasteboard.setString(values.joined(separator: "\n"), forType: .string)
     }
 
-    private func send(_ action: String, items: [URLQueryItem]) {
-        var components = URLComponents()
-        components.scheme = "onebox"
-        components.host = action
-        components.queryItems = items
-        guard let url = components.url else { return }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = false
-        NSWorkspace.shared.open(url, configuration: configuration, completionHandler: nil)
+    /// 分布式通知是主路，onebox:// 是兜底。两条都发，主程序按 id 去重。
+    /// 2.5 秒内没收到回执就明确告诉用户，不再出现「点了没反应」。
+    private func submit(_ request: BridgeRequest) {
+        let detail = "\(request.action)|\(request.type ?? "-")|\(request.directory ?? "-")"
+        logger.info("submit: \(detail, privacy: .public)")
+        BridgeChannel.submit(request)
+        if let url = BridgeChannel.url(for: request) {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            NSWorkspace.shared.open(url, configuration: configuration, completionHandler: nil)
+        }
+
+        pendingAckID = request.id
+        ackTimer?.invalidate()
+        ackTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in
+            guard let self, self.pendingAckID != nil else { return }
+            self.pendingAckID = nil
+            let alert = NSAlert()
+            alert.messageText = "OneBox 没有响应"
+            alert.informativeText = "操作可能没有执行。请确认 OneBox 正在运行（菜单栏有图标），再试一次。"
+            alert.addButton(withTitle: "好")
+            alert.runModal()
+        }
     }
 }

@@ -29,8 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quickLookController: QuickLookController!
     private var settingsWindowController: SettingsWindowController?
     private var snippetsWindowController: SnippetsWindowController?
-    private var snippetSaver: SnippetSaver?
     private var finderBridge: FinderBridge?
+    private var bridgeObserver: NSObjectProtocol?
     private var settingsObserver: NSObjectProtocol?
     private var pinnedObserver: NSObjectProtocol?
     private var hotKeyObserver: NSObjectProtocol?
@@ -142,12 +142,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         capsuleController = CapsuleWindowController()
 
-        snippetSaver = SnippetSaver(viewModel: viewModel)
         finderBridge = FinderBridge(database: database, imageStore: imageStore, viewModel: viewModel) { [weak self] message in
             let payload = CapsulePayload(kind: .file, sourceApp: "OneBox", preview: message)
             self?.capsuleController.show(payload, duration: 2.2)
         }
-        NSApp.servicesProvider = self
+        bridgeObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(BridgeChannel.notificationName),
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let request = BridgeChannel.request(from: notification.userInfo) else { return }
+            Task { @MainActor in
+                self?.finderBridge?.handle(request)
+            }
+        }
         NSAppleEventManager.shared().setEventHandler(
             self,
             andSelector: #selector(handleGetURL(_:withReplyEvent:)),
@@ -317,21 +325,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 服务菜单：把任意 App 里选中的文字存成常用语。
-    @objc func saveTextToSnippets(
-        _ pboard: NSPasteboard,
-        userData: String,
-        error: AutoreleasingUnsafeMutablePointer<NSString?>?
-    ) {
-        guard let text = pboard.string(forType: .string) else {
-            error?.pointee = "没有读到选中的文字" as NSString
-            return
-        }
-        Task { @MainActor in
-            self.snippetSaver?.present(text: text)
-        }
-    }
-
     func applicationWillTerminate(_ notification: Notification) {
         monitor?.stop()
         downloadMonitor?.stop()
@@ -341,6 +334,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         snippetsWindowController?.saveFrame()
         idleReleaseTimer?.invalidate()
         idleReleaseTimer = nil
+        if let bridgeObserver {
+            DistributedNotificationCenter.default().removeObserver(bridgeObserver)
+        }
         edgeDockingController?.stop()
         hotKeyManager?.unregisterAll()
         mainGlobalHotKeyMonitor?.stop()

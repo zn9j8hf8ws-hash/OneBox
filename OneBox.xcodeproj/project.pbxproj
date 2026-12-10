@@ -22,6 +22,7 @@
 		395F261D65EB506DE333024D /* FinderSyncExt.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 84D857DC07C1B747A1A77B42 /* FinderSyncExt.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		39E1296AB379A55DC02CAD7B /* NewFileKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB4D18C8753A2B4FDBBD15B9 /* NewFileKind.swift */; };
 		445C4945F7C79E48FE37C134 /* RetentionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06295B55967E654678C1C174 /* RetentionService.swift */; };
+		4DBE20E68C45BBFBCBF905FF /* BridgeChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A69123DC97C92368A2F541E /* BridgeChannel.swift */; };
 		4ED0BA12D071833F378CA30B /* QuickLookController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB18FAACABC988289219F8A1 /* QuickLookController.swift */; };
 		4EE53ADBC2F1ECEBD92F831F /* FinderMenuPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70FA9FE413B8748F5E9142DF /* FinderMenuPreferences.swift */; };
 		515E86C7D0CD951AC257F76A /* ApplicationServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3062D88E7F6E7192BB2C7F0D /* ApplicationServices.framework */; };
@@ -33,6 +34,7 @@
 		5E5FF9CCC099317F579F0BD1 /* Carbon.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 24E4EFBC472FE20D9451061E /* Carbon.framework */; };
 		621959BED276EAD4BAD7FDFD /* ClipItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFC50591EF56FC009062CB54 /* ClipItem.swift */; };
 		62F5F6B5CD566D3D8DB2C86F /* FinderBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21F0F313A191283E2C7C1BA /* FinderBridge.swift */; };
+		64EA7EBB60DFD08E0875FFD3 /* BridgeChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A69123DC97C92368A2F541E /* BridgeChannel.swift */; };
 		675185A0E8D8299632743D86 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 1BD1DC100D333E55E13D9E8C /* AppIcon.icns */; };
 		6B679566003C712842754C62 /* QuickLookUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 42E1B41C6F38E9A4C6ABD259 /* QuickLookUI.framework */; };
 		73F0754338537E37D8E02BA7 /* HotKeySpec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FC930C9F32745413F753E09 /* HotKeySpec.swift */; };
@@ -52,7 +54,6 @@
 		A2F05A80A71EEEB5ABABFFBD /* FilePromiseDragView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FCCB99CDEA41CB2B3BAA7D2 /* FilePromiseDragView.swift */; };
 		A3A1A7D27D5B0F4BFA558972 /* CapsuleWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F2431EC4246DAF0EED0D994 /* CapsuleWindowController.swift */; };
 		A53021C9E2D40B737CDD2738 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF196EF83E368751D58838D /* AppDelegate.swift */; };
-		A745E7DBC4897655E7217DA8 /* SnippetSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8BB6EA78F26574B1C93D77E /* SnippetSaver.swift */; };
 		B9E0375FBD8748CC0AAC199D /* NewFileMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42774568DB8F3E65E03EFAE6 /* NewFileMaker.swift */; };
 		BF0C454C36D9DE90A10C8A6C /* WindowDragHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81EA7566F98E47660243533D /* WindowDragHandle.swift */; };
 		C3A7B3232C06B91C69322D42 /* ClipDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B51A93CAADB9EC8C0DE5A31 /* ClipDatabase.swift */; };
@@ -133,11 +134,11 @@
 		84D857DC07C1B747A1A77B42 /* FinderSyncExt.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FinderSyncExt.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		8C6F7175B43C9C3C5FBDF5BF /* TieZImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TieZImportService.swift; sourceTree = "<group>"; };
 		983FF4F56683AD6A02732101 /* CapsuleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapsuleView.swift; sourceTree = "<group>"; };
+		9A69123DC97C92368A2F541E /* BridgeChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeChannel.swift; sourceTree = "<group>"; };
 		9F2431EC4246DAF0EED0D994 /* CapsuleWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapsuleWindowController.swift; sourceTree = "<group>"; };
 		9FC930C9F32745413F753E09 /* HotKeySpec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeySpec.swift; sourceTree = "<group>"; };
 		A5950F8DFBD68C276C3050D6 /* SequentialPasteQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SequentialPasteQueue.swift; sourceTree = "<group>"; };
 		A9995E80790641E278D2B374 /* QuickLookThumbnailing.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuickLookThumbnailing.framework; path = System/Library/Frameworks/QuickLookThumbnailing.framework; sourceTree = SDKROOT; };
-		B8BB6EA78F26574B1C93D77E /* SnippetSaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetSaver.swift; sourceTree = "<group>"; };
 		BB18FAACABC988289219F8A1 /* QuickLookController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLookController.swift; sourceTree = "<group>"; };
 		BB94DDEF47A32CD81F87D912 /* OneBoxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneBoxApp.swift; sourceTree = "<group>"; };
 		BC83522D6AE2E14B84FBA7B6 /* FinderSync.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FinderSync.framework; path = System/Library/Frameworks/FinderSync.framework; sourceTree = SDKROOT; };
@@ -217,6 +218,7 @@
 			isa = PBXGroup;
 			children = (
 				561F03EF9F257E107B2350B0 /* AppPaths.swift */,
+				9A69123DC97C92368A2F541E /* BridgeChannel.swift */,
 				BFAFD01FC4A72223D4D0644D /* ClipboardMonitor.swift */,
 				3B51A93CAADB9EC8C0DE5A31 /* ClipDatabase.swift */,
 				696FD9CA9700FC41C4DAD11B /* DownloadMonitor.swift */,
@@ -260,7 +262,6 @@
 				270A4914D7F5C5F3FCED6DC3 /* SettingsView.swift */,
 				064D1B616AD7BE5A626552FF /* SettingsWindowController.swift */,
 				5E662FE451E7FC661D0EE2A1 /* SharePickerPresenter.swift */,
-				B8BB6EA78F26574B1C93D77E /* SnippetSaver.swift */,
 				623D37405F8AFBD179737C64 /* SnippetsView.swift */,
 				81EA7566F98E47660243533D /* WindowDragHandle.swift */,
 			);
@@ -412,6 +413,7 @@
 				7AF2C1A1E46529043FA57D57 /* AppPaths.swift in Sources */,
 				83F81CC8E87D2DC0019699CC /* AppTheme.swift in Sources */,
 				0D329C68568FB7CD342C4A3D /* AppearanceRuntime.swift in Sources */,
+				4DBE20E68C45BBFBCBF905FF /* BridgeChannel.swift in Sources */,
 				DA3E38743FD4D92A0F1151E0 /* CapsuleView.swift in Sources */,
 				A3A1A7D27D5B0F4BFA558972 /* CapsuleWindowController.swift in Sources */,
 				C3A7B3232C06B91C69322D42 /* ClipDatabase.swift in Sources */,
@@ -451,7 +453,6 @@
 				2FADE0704A574D6B11E82B0C /* SettingsWindowController.swift in Sources */,
 				54D5A9DB5DA369BCD8BA380F /* SharePickerPresenter.swift in Sources */,
 				7489F5716EF645009492CE1F /* Snippet.swift in Sources */,
-				A745E7DBC4897655E7217DA8 /* SnippetSaver.swift in Sources */,
 				FB5237E62AE3960828E489CE /* SnippetsView.swift in Sources */,
 				78172318843A612906286E5F /* TieZImportService.swift in Sources */,
 				BF0C454C36D9DE90A10C8A6C /* WindowDragHandle.swift in Sources */,
@@ -463,6 +464,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				64EA7EBB60DFD08E0875FFD3 /* BridgeChannel.swift in Sources */,
 				979AAB90A456077BDEADCBA9 /* FinderMenuPreferences.swift in Sources */,
 				555DEC5413668CA813A2508F /* FinderSync.swift in Sources */,
 				39E1296AB379A55DC02CAD7B /* NewFileKind.swift in Sources */,

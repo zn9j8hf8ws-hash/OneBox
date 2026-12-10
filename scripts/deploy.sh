@@ -40,6 +40,10 @@ codesign --verify --deep --strict "$TARGET"
 echo "==> 注册 Finder 扩展"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET"
 pluginkit -a "$APPEX" || true
+# 先 ignore 再 use：强制 Finder 卸载旧扩展进程并加载新二进制，
+# 否则旧进程会带着旧代码继续跑，或被杀掉后不再被拉起（右键菜单整个消失）。
+pluginkit -e ignore -i com.liu.onebox.FinderSyncExt || true
+sleep 1
 pluginkit -e use -i com.liu.onebox.FinderSyncExt || true
 
 echo "==> 启动"
@@ -47,3 +51,8 @@ open -a "$TARGET"
 
 echo "==> 完成，扩展状态："
 pluginkit -m -i com.liu.onebox.FinderSyncExt || echo "（未注册，请在系统设置里开启访达扩展）"
+if pgrep -f "FinderSyncExt.appex/Contents/MacOS" > /dev/null; then
+  echo "扩展进程：已加载"
+else
+  echo "扩展进程：未加载（打开一次访达窗口即可拉起）"
+fi

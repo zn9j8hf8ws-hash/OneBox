@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 import UniformTypeIdentifiers
 
-/// Finder 扩展与主程序之间唯一的通道：扩展只发 URL，落盘、写库、弹窗全部由主程序完成。
+/// Finder 扩展与主程序之间的唯一执行者：扩展只投递请求，落盘、写库、弹窗全部在这里完成。
 /// 因此扩展不需要读数据库、不需要 App Group，数据目录也不需要迁移。
 @MainActor
 final class FinderBridge {
@@ -14,6 +14,7 @@ final class FinderBridge {
     private let viewModel: HistoryViewModel
     private let toast: (String) -> Void
     private var printCoordinator: PrintCoordinator?
+    private var handledIDs: [String: Date] = [:]
 
     init(
         database: ClipDatabase,
@@ -27,23 +28,57 @@ final class FinderBridge {
         self.toast = toast
     }
 
+    /// 处理扩展发来的请求，同一个 id 只执行一次（通知与 URL 会各来一遍）。
+    func handle(_ request: BridgeRequest) {
+        let now = Date()
+        handledIDs = handledIDs.filter { now.timeIntervalSince($0.value) < 30 }
+        guard handledIDs[request.id] == nil else { return }
+        handledIDs[request.id] = now
+        perform(request)
+        BridgeChannel.acknowledge(request.id)
+    }
+
+    private func perform(_ request: BridgeRequest) {
+        switch request.action {
+        case "new":
+            guard let type = request.type,
+                  let kind = NewFileKind(rawValue: type),
+                  let directory = request.directory, !directory.isEmpty else { return }
+            createFile(kind: kind, directory: directory)
+        case "store":
+            store(paths: request.items ?? [])
+        case "print":
+            beginPrint(paths: request.items ?? [])
+        case "toast":
+            if let text = request.text, !text.isEmpty { toast(text) }
+        default:
+            break
+        }
+    }
+
+    // MARK: - URL（命令行、快捷指令等外部调用仍然可用）
+
     func handle(_ url: URL) {
         guard url.scheme == Self.scheme else { return }
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let items = components?.queryItems ?? []
-        let action = url.host ?? ""
-
-        switch action {
+        let identifier = items.first(where: { $0.name == "id" })?.value ?? UUID().uuidString
+        switch url.host ?? "" {
         case "new":
-            createFile(items: items)
+            handle(BridgeRequest(
+                id: identifier,
+                action: "new",
+                type: items.first(where: { $0.name == "type" })?.value,
+                directory: items.first(where: { $0.name == "dir" })?.value,
+                items: nil,
+                text: nil
+            ))
         case "store":
-            store(items: items)
+            handle(BridgeRequest(id: identifier, action: "store", items: items.filter { $0.name == "item" }.compactMap(\.value)))
         case "print":
-            beginPrint(items: items)
+            handle(BridgeRequest(id: identifier, action: "print", items: items.filter { $0.name == "item" }.compactMap(\.value)))
         case "toast":
-            if let text = items.first(where: { $0.name == "text" })?.value, !text.isEmpty {
-                toast(text)
-            }
+            handle(BridgeRequest(id: identifier, action: "toast", text: items.first(where: { $0.name == "text" })?.value))
         default:
             break
         }
@@ -51,14 +86,7 @@ final class FinderBridge {
 
     // MARK: - 新建文件
 
-    private func createFile(items: [URLQueryItem]) {
-        guard
-            let type = items.first(where: { $0.name == "type" })?.value,
-            let kind = NewFileKind(rawValue: type),
-            let directory = items.first(where: { $0.name == "dir" })?.value,
-            !directory.isEmpty
-        else { return }
-
+    private func createFile(kind: NewFileKind, directory: String) {
         do {
             let url = try NewFileMaker.make(kind: kind, in: URL(fileURLWithPath: directory, isDirectory: true))
             toast("已新建 \(url.lastPathComponent)")
@@ -69,16 +97,15 @@ final class FinderBridge {
 
     // MARK: - 存入 OneBox
 
-    private func store(items: [URLQueryItem]) {
-        let paths = items.filter { $0.name == "item" }.compactMap(\.value).filter { !$0.isEmpty }
+    private func store(paths: [String]) {
+        let paths = paths.filter { !$0.isEmpty }
         guard !paths.isEmpty else { return }
 
         var stored = 0
         var imageCount = 0
         for path in paths {
             let url = URL(fileURLWithPath: path)
-            let item = makeClip(for: url)
-            guard let item else { continue }
+            guard let item = makeClip(for: url) else { continue }
             if (try? database.upsert(item)) != nil {
                 stored += 1
                 if item.kind == .image { imageCount += 1 }
@@ -132,14 +159,13 @@ final class FinderBridge {
 
     // MARK: - 批量打印
 
-    private func beginPrint(items: [URLQueryItem]) {
-        let paths = items.filter { $0.name == "item" }.compactMap(\.value).filter { !$0.isEmpty }
+    private func beginPrint(paths: [String]) {
+        let paths = paths.filter { !$0.isEmpty }
         guard !paths.isEmpty else { return }
-        let urls = paths.map { URL(fileURLWithPath: $0) }
         if printCoordinator == nil {
             printCoordinator = PrintCoordinator()
         }
-        printCoordinator?.present(urls: urls)
+        printCoordinator?.present(urls: paths.map { URL(fileURLWithPath: $0) })
     }
 }
 
