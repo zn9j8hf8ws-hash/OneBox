@@ -3,15 +3,14 @@ import SwiftUI
 
 struct SettingsView: View {
     let onClearAll: () -> Void
+    var onClose: () -> Void = {}
 
     @AppStorage("retentionDays") private var retentionDays = 1
     @AppStorage("clipboardMonitorEnabled") private var clipboardMonitorEnabled = true
     @AppStorage("capsuleEnabled") private var capsuleEnabled = true
     @AppStorage("capsulePreview") private var capsulePreview = false
     @AppStorage("capsuleDuration") private var capsuleDuration = 1.5
-    @AppStorage("glassOpacity") private var glassOpacity = 0.55
-    @AppStorage("glassHighlightOpacity") private var glassHighlightOpacity = 0.42
-    @AppStorage("glassLiquidIntensity") private var glassLiquidIntensity = 0.65
+    @AppStorage("glassPreset") private var glassPresetID = GlassPresetLibrary.defaultID
     @AppStorage("showScrollTopButton") private var showScrollTopButton = true
     @AppStorage("showDockIcon") private var showDockIcon = false
     @AppStorage("hideMenuBarIcon") private var hideMenuBarIcon = false
@@ -46,8 +45,40 @@ struct SettingsView: View {
     @State private var menuPreferences = FinderMenuPreferences.load()
     @State private var extensionStatus = FinderExtensionStatus.current()
 
+    /// 无边框窗没有交通灯，标题和关闭自己画
+    private var settingsHeader: some View {
+        HStack(spacing: 8) {
+            Text("设置")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(AppTheme.textStrong)
+            Spacer()
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(AppTheme.textMuted)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(AppTheme.chipFill))
+            }
+            .buttonStyle(.plain)
+            .help("关闭")
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 44)
+        .background(WindowDragHandle())
+    }
+
+    private var currentGlassPreset: GlassPreset {
+        GlassPresetLibrary.preset(id: glassPresetID)
+    }
+
     var body: some View {
-        Form {
+        ZStack {
+            GlassBackdrop(cornerRadius: 16, preset: currentGlassPreset)
+
+            VStack(spacing: 0) {
+                settingsHeader
+
+                Form {
             Section("常规") {
                 Toggle("在 Dock 中显示 OneBox", isOn: $showDockIcon)
                 Toggle("隐藏菜单栏图标", isOn: $hideMenuBarIcon)
@@ -138,33 +169,15 @@ struct SettingsView: View {
                         Text(theme.title).tag(theme.rawValue)
                     }
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("白底透明度")
-                        Spacer()
-                        Text("\(Int(glassOpacity * 100))%")
-                            .foregroundStyle(.secondary)
+                Picker("玻璃预设", selection: $glassPresetID) {
+                    ForEach(GlassPresetLibrary.all) { preset in
+                        Text(preset.name).tag(preset.id)
                     }
-                    Slider(value: $glassOpacity, in: 0...0.95)
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("玻璃高光")
-                        Spacer()
-                        Text("\(Int(glassHighlightOpacity * 100))%")
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(value: $glassHighlightOpacity, in: 0...1)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("折射强度")
-                        Spacer()
-                        Text("\(Int(glassLiquidIntensity * 100))%")
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(value: $glassLiquidIntensity, in: 0...1)
-                }
+                Text(currentGlassPreset.useCase)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Toggle("鼠标离开时降低透明度", isOn: $autoFadeOnHover)
                 if autoFadeOnHover {
                     VStack(alignment: .leading, spacing: 6) {
@@ -280,18 +293,21 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
+                }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .tint(AccentTheme(rawValue: accentColor)?.color ?? .accentColor)
+            }
         }
-        .formStyle(.grouped)
         .frame(width: 430, height: 620)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .disableFocusEffects()
         .onChange(of: retentionDays) { _ in notifySettingsChanged() }
         .onChange(of: clipboardMonitorEnabled) { _ in notifySettingsChanged() }
         .onChange(of: capsuleEnabled) { _ in notifySettingsChanged() }
         .onChange(of: capsulePreview) { _ in notifySettingsChanged() }
         .onChange(of: capsuleDuration) { _ in notifySettingsChanged() }
-        .onChange(of: glassOpacity) { _ in notifySettingsChanged() }
-        .onChange(of: glassHighlightOpacity) { _ in notifySettingsChanged() }
-        .onChange(of: glassLiquidIntensity) { _ in notifySettingsChanged() }
+        .onChange(of: glassPresetID) { _ in notifySettingsChanged() }
         .onChange(of: showScrollTopButton) { _ in notifySettingsChanged() }
         .onChange(of: showDockIcon) { _ in notifySettingsChanged() }
         .onChange(of: hideMenuBarIcon) { _ in notifySettingsChanged() }

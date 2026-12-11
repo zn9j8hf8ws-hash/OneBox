@@ -27,8 +27,10 @@ struct SnippetsView: View {
     @ObservedObject var viewModel: HistoryViewModel
     let onClose: () -> Void
     @AppStorage("accentColor") private var accentColor = AccentTheme.blue.rawValue
-    @AppStorage("glassOpacity") private var glassOpacity = 0.55
-    @AppStorage("glassLiquidIntensity") private var glassLiquidIntensity = 0.65
+    @AppStorage("glassPreset") private var glassPresetID = GlassPresetLibrary.defaultID
+
+    private var snippetsPreset: GlassPreset { GlassPresetLibrary.preset(id: glassPresetID) }
+    private var snippetsRadius: CGFloat { CGFloat(snippetsPreset.cornerRadius) }
 
     @State private var query = ""
     @State private var editingSnippet: Snippet?
@@ -44,24 +46,13 @@ struct SnippetsView: View {
                 .frame(height: 1)
             list
         }
-        .padding(.top, 28)
+        .padding(.top, 10)
         .background {
-            ZStack {
-                GlassBackdrop()
-                AppTheme.glassVeil(glassOpacity)
-                LinearGradient(
-                    colors: [
-                        AppTheme.glassSheen(glassLiquidIntensity),
-                        AppTheme.glassTint(glassLiquidIntensity, accent: accent),
-                        Color.clear
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
-            .ignoresSafeArea()
+            GlassBackdrop(cornerRadius: snippetsRadius, preset: snippetsPreset)
+                .ignoresSafeArea()
         }
         .frame(minWidth: 460, minHeight: 360)
+        .clipShape(RoundedRectangle(cornerRadius: snippetsRadius, style: .continuous))
         .disableFocusEffects()
                 .onAppear {
             viewModel.loadSnippets()
@@ -92,12 +83,24 @@ struct SnippetsView: View {
 
     private var toolbar: some View {
         HStack(spacing: 10) {
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(SnippetTheme.muted)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(AppTheme.chipFill))
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .help("关闭")
+
             searchField
             newButton
         }
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 10)
+        .background(WindowDragHandle())
     }
 
     private var searchField: some View {
@@ -239,6 +242,7 @@ struct SnippetsView: View {
                 .frame(minHeight: geo.size.height, alignment: .top)
                 .padding(.bottom, 12)
             }
+            .background(ScrollViewConfigurator().allowsHitTesting(false))
         }
         .overlay {
             if snippetGroups.isEmpty {
@@ -681,7 +685,7 @@ private struct SnippetListRow: View {
 
     private var rowFill: Color {
         if isHovered { return SnippetTheme.hover }
-        return isStriped ? AppTheme.stripeFill : Color.clear
+        return Color.clear
     }
 
     private var codeLines: [String] {
@@ -742,20 +746,18 @@ final class SnippetsWindowController: NSWindowController {
     private var resizeObserver: NSObjectProtocol?
 
     init(viewModel: HistoryViewModel) {
-        let window = NSWindow(
+        let window = KeyableWindow(
             contentRect: NSRect(x: 0, y: 0, width: 560, height: 600),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            styleMask: [.borderless, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.title = "常用语"
         window.minSize = NSSize(width: 460, height: 360)
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
-        window.titlebarAppearsTransparent = true
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.titlebarSeparatorStyle = .none
+        window.isMovableByWindowBackground = true
         window.setFrameAutosaveName("OneBox.SnippetsWindow")
         if !window.setFrameUsingName("OneBox.SnippetsWindow") {
             window.center()

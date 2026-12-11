@@ -19,6 +19,7 @@
 		2D63CBC0905C25DA32FFE3A5 /* HistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80F1B1C9677D15B86A1854BB /* HistoryViewModel.swift */; };
 		2FADE0704A574D6B11E82B0C /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064D1B616AD7BE5A626552FF /* SettingsWindowController.swift */; };
 		31005B155F552A01441988E6 /* GlassBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DDA9C4B37919A3E42C87D30 /* GlassBackground.swift */; };
+		31E937A884977566C050A562 /* GlassPreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C27D67D3DF237B450BD9C04 /* GlassPreset.swift */; };
 		395F261D65EB506DE333024D /* FinderSyncExt.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 84D857DC07C1B747A1A77B42 /* FinderSyncExt.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		39E1296AB379A55DC02CAD7B /* NewFileKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB4D18C8753A2B4FDBBD15B9 /* NewFileKind.swift */; };
 		445C4945F7C79E48FE37C134 /* RetentionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06295B55967E654678C1C174 /* RetentionService.swift */; };
@@ -114,6 +115,7 @@
 		42E1B41C6F38E9A4C6ABD259 /* QuickLookUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuickLookUI.framework; path = System/Library/Frameworks/QuickLookUI.framework; sourceTree = SDKROOT; };
 		432F064C72F9A6AC0DDCD3C1 /* AccentTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccentTheme.swift; sourceTree = "<group>"; };
 		44C54A63E5D9EBD067AEB629 /* HotKeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyManager.swift; sourceTree = "<group>"; };
+		4C27D67D3DF237B450BD9C04 /* GlassPreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassPreset.swift; sourceTree = "<group>"; };
 		561F03EF9F257E107B2350B0 /* AppPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPaths.swift; sourceTree = "<group>"; };
 		5966094AE4DB0024C5CD19A8 /* AppearanceRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceRuntime.swift; sourceTree = "<group>"; };
 		5D9A455FBA33A93ADB084161 /* DownloadRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadRowView.swift; sourceTree = "<group>"; };
@@ -253,6 +255,7 @@
 				5FCCB99CDEA41CB2B3BAA7D2 /* FilePromiseDragView.swift */,
 				E18344BEA68537509969B9EC /* FocusEffectModifier.swift */,
 				6DDA9C4B37919A3E42C87D30 /* GlassBackground.swift */,
+				4C27D67D3DF237B450BD9C04 /* GlassPreset.swift */,
 				2447EE3F66E0593662A2E893 /* HistoryView.swift */,
 				80F1B1C9677D15B86A1854BB /* HistoryViewModel.swift */,
 				FA6A9A48006423C3AF1A3623 /* KeyablePanel.swift */,
@@ -431,6 +434,7 @@
 				4EE53ADBC2F1ECEBD92F831F /* FinderMenuPreferences.swift in Sources */,
 				C5754168FB8FAC85CC215945 /* FocusEffectModifier.swift in Sources */,
 				31005B155F552A01441988E6 /* GlassBackground.swift in Sources */,
+				31E937A884977566C050A562 /* GlassPreset.swift in Sources */,
 				8511AF382C762E3A3CE1C9BA /* GlobalHotKeyMonitor.swift in Sources */,
 				54FE563A44F2BC707E4DC9FA /* HistoryView.swift in Sources */,
 				2D63CBC0905C25DA32FFE3A5 /* HistoryViewModel.swift in Sources */,

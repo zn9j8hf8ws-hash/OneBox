@@ -18,10 +18,26 @@ struct FinderMenuPreferences: Codable, Equatable {
 
     /// 放在 Finder 扩展自己的沙盒容器里：扩展是沙盒进程，只能读自己的容器，
     /// 主程序不受沙盒限制，可以写进去。这样两边都能访问，又不需要 App Group。
+    ///
+    /// 注意：两端必须用不同的方式算路径。沙盒进程里 `homeDirectoryForCurrentUser`
+    /// 返回的是容器目录而不是 /Users/xxx，直接拼 "Library/Containers/..." 会得到
+    /// 一条不存在的路径，`load()` 于是静默回退成默认值——所有开关都不生效。
     static var fileURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Containers/com.liu.onebox.FinderSyncExt/Data", isDirectory: true)
-            .appendingPathComponent("Library/Application Support/OneBox", isDirectory: true)
+        let supportDirectory: URL
+        if Bundle.main.bundlePath.hasSuffix(".appex") {
+            // 扩展：沙盒里的 Application Support 就是自己的容器
+            supportDirectory = FileManager.default.urls(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask
+            ).first ?? FileManager.default.temporaryDirectory
+        } else {
+            // 主程序：不在沙盒，直接写扩展容器的绝对路径
+            supportDirectory = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Containers/com.liu.onebox.FinderSyncExt/Data", isDirectory: true)
+                .appendingPathComponent("Library/Application Support", isDirectory: true)
+        }
+        return supportDirectory
+            .appendingPathComponent("OneBox", isDirectory: true)
             .appendingPathComponent("finder-menu.json")
     }
 

@@ -38,7 +38,7 @@ struct CapsuleView: View {
         .frame(width: 288, height: 52)
         .background(
             ZStack {
-                GlassBackground(material: .hudWindow)
+                GlassBackground(material: .hudWindow, emphasized: true)
                 AppTheme.chipFillStrong
             }
         )

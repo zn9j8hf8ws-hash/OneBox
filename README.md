@@ -4,7 +4,7 @@
 
 用 `⌥F` 唤起一个悬在桌面上的毛玻璃窗口，键盘选一条按回车就粘贴到刚才的输入框里；`⌥⇧V` 依次粘贴队列里的下一条；`⌥⇧S` 呼出常用语，一点就把常用话术贴出去。
 
-![Version](https://img.shields.io/badge/version-0.3.1-blue)
+![Version](https://img.shields.io/badge/version-0.3.2-blue)
 
 ## 为什么做这个
 

@@ -7,9 +7,7 @@ struct HistoryView: View {
     @ObservedObject var viewModel: HistoryViewModel
     let onSettings: () -> Void
 
-    @AppStorage("glassOpacity") private var glassOpacity = 0.55
-    @AppStorage("glassHighlightOpacity") private var glassHighlightOpacity = 0.42
-    @AppStorage("glassLiquidIntensity") private var glassLiquidIntensity = 0.65
+    @AppStorage("glassPreset") private var glassPresetID = GlassPresetLibrary.defaultID
     @AppStorage("showScrollTopButton") private var showScrollTopButton = true
     @AppStorage("windowPinned") private var isPanelPinned = false
     @AppStorage("accentColor") private var accentColor = AccentTheme.blue.rawValue
@@ -33,21 +31,12 @@ struct HistoryView: View {
     @State private var marqueeMode = false
     @State private var isDropTarget = false
 
+    private var glassPreset: GlassPreset { GlassPresetLibrary.preset(id: glassPresetID) }
+    private var glassRadius: CGFloat { CGFloat(glassPreset.cornerRadius) }
+
     var body: some View {
         ZStack {
-            GlassBackdrop()
-            AppTheme.glassVeil(glassOpacity)
-                .ignoresSafeArea()
-            LinearGradient(
-                colors: [
-                    AppTheme.glassSheen(glassLiquidIntensity),
-                    AppTheme.glassTint(glassLiquidIntensity, accent: accent),
-                    Color.clear
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+            GlassBackdrop(cornerRadius: glassRadius, preset: glassPreset)
 
             VStack(spacing: 0) {
                 header
@@ -74,23 +63,9 @@ struct HistoryView: View {
         }
         .frame(minWidth: 320, minHeight: 420)
         .disableFocusEffects()
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: glassRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            AppTheme.innerTop.opacity(min(glassHighlightOpacity + 0.10, 1)),
-                            AppTheme.hairline
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.6
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: glassRadius, style: .continuous)
                 .stroke(accent, lineWidth: isDropTarget ? 2 : 0)
         )
         .onDrop(of: [UTType.fileURL], isTargeted: $isDropTarget) { providers in
@@ -200,8 +175,8 @@ struct HistoryView: View {
             }
             headerButton(icon: "gearshape", help: "设置", action: onSettings)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 46)
+        .padding(.horizontal, 26)
+        .frame(height: 54)
         .background(WindowDragHandle())
     }
 
@@ -968,8 +943,8 @@ struct HistoryView: View {
             .foregroundStyle(AppTheme.textMuted)
             .disabled(viewModel.mode == .clipboard ? viewModel.totalCount == 0 : viewModel.downloadTotalCount == 0)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 26)
+        .padding(.horizontal, 26)
+        .frame(height: 36)
         .background(AppTheme.fillFaint)
     }
 }

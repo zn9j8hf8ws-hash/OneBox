@@ -176,8 +176,8 @@ enum AppTheme {
     /// 分组头（吸顶，需要挡住滚动内容）
     static let groupHeaderFill = dynamic(
         "groupHeaderFill",
-        light: NSColor(srgbRed: 0xF8 / 255, green: 0xFA / 255, blue: 0xFC / 255, alpha: 0.88),
-        dark: NSColor(srgbRed: 0.145, green: 0.145, blue: 0.157, alpha: 0.94)
+        light: NSColor(srgbRed: 0xF8 / 255, green: 0xFA / 255, blue: 0xFC / 255, alpha: 0.28),
+        dark: NSColor(srgbRed: 0.145, green: 0.145, blue: 0.157, alpha: 0.32)
     )
 
     // MARK: 品牌与语义色

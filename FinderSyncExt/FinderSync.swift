@@ -90,6 +90,9 @@ final class FinderSync: FIFinderSync {
         menu.autoenablesItems = false
 
         let preferences = FinderMenuPreferences.load()
+        let configPath = FinderMenuPreferences.fileURL.path
+        let configSummary = "\(preferences.showNew)|\(preferences.newDocument)|\(preferences.newText)"
+        logger.info("menu config: \(configPath, privacy: .public) show= \(configSummary, privacy: .public)")
         let hasSelection = !selectedURLs.isEmpty
         let hasDirectory = targetDirectory != nil
 
