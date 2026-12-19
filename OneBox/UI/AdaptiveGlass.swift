@@ -125,6 +125,24 @@ enum BackdropSampling {
         )
     }
 
+    private static let wallpaperLock = NSLock()
+    private static var wallpaperCache: [String: (modified: Date?, image: CGImage)] = [:]
+
+    private static func cachedWallpaper(url: URL) -> CGImage? {
+        let modified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        wallpaperLock.lock()
+        defer { wallpaperLock.unlock() }
+        guard let entry = wallpaperCache[url.path], entry.modified == modified else { return nil }
+        return entry.image
+    }
+
+    private static func cacheWallpaper(_ image: CGImage, url: URL) {
+        let modified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        wallpaperLock.lock()
+        wallpaperCache[url.path] = (modified, image)
+        wallpaperLock.unlock()
+    }
+
     /// 从当前屏幕的桌面壁纸里裁出目标区域、模糊并量亮度。
     /// 不需要任何额外权限；局限是只反映壁纸，不反映盖在后面的窗口。
     static func wallpaperBackdrop(
@@ -133,9 +151,16 @@ enum BackdropSampling {
         blurRadius: CGFloat = 16
     ) -> (image: NSImage, luminance: Double)? {
         guard let screen = window.screen ?? NSScreen.main,
-              let url = NSWorkspace.shared.desktopImageURL(for: screen),
-              let wallpaper = NSImage(contentsOf: url),
-              let cg = wallpaper.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+              let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
+        let cg: CGImage
+        if let cached = cachedWallpaper(url: url) {
+            cg = cached
+        } else {
+            guard let wallpaper = NSImage(contentsOf: url),
+                  let loaded = wallpaper.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            cacheWallpaper(loaded, url: url)
+            cg = loaded
+        }
 
         let screenFrame = screen.frame
         let primaryHeight = NSScreen.screens.first?.frame.height ?? screenFrame.height
@@ -349,6 +374,9 @@ final class AdaptiveGlassSurfaceNSView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) 未实现") }
+
+    /// 纯背景：不参与任何鼠标/拖放命中测试，事件全部穿透给上层
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     deinit {
         captureTask?.cancel()

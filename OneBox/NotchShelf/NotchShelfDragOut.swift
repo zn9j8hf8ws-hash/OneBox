@@ -85,7 +85,22 @@ final class NotchIconCellView: NSView, NSDraggingSource {
 
     override var acceptsFirstResponder: Bool { false }
 
+    /// 坐标系改成左上原点：图标在上（y 小）、文件名在下
+    override var isFlipped: Bool { true }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// 只有本 App 的鼠标按下/拖动/松开才由格子接管；
+    /// 外部应用往里拖文件时让命中测试穿过格子，交给宿主视图当拖放目标。
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let event = NSApp.currentEvent else { return super.hitTest(point) }
+        switch event.type {
+        case .leftMouseDown, .leftMouseDragged, .leftMouseUp:
+            return super.hitTest(point)
+        default:
+            return nil
+        }
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
