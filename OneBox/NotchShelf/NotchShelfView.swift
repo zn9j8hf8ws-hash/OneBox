@@ -217,16 +217,12 @@ struct NotchShelfCard: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(
+            NotchShelfCardMouseArea(itemID: item.id, controller: controller)
+        )
         .onHover { inside in
             hovering = inside
             controller.cardHoverChanged(inside: inside)
-        }
-        .onTapGesture {
-            if NSEvent.modifierFlags.contains(.command) {
-                controller.toggleSelection(item.id)
-            } else {
-                controller.openItem(item)
-            }
         }
         .help(item.unavailable ? "原文件当前不可访问，点击重新检测" : (item.text ?? item.urlString ?? item.title))
     }

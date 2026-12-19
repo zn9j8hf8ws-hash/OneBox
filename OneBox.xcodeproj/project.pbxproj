@@ -35,6 +35,7 @@
 		54FE563A44F2BC707E4DC9FA /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2447EE3F66E0593662A2E893 /* HistoryView.swift */; };
 		555DEC5413668CA813A2508F /* FinderSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37B2F2FE598ABDC644B9B6BA /* FinderSync.swift */; };
 		5764584E3282A8E789C5B587 /* QuickLookThumbnailing.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A9995E80790641E278D2B374 /* QuickLookThumbnailing.framework */; };
+		5870C1245F809B8F8D89A634 /* NotchShelfDragOut.swift in Sources */ = {isa = PBXBuildFile; fileRef = D25A65B3FB21378448C42643 /* NotchShelfDragOut.swift */; };
 		5E5FF9CCC099317F579F0BD1 /* Carbon.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 24E4EFBC472FE20D9451061E /* Carbon.framework */; };
 		621959BED276EAD4BAD7FDFD /* ClipItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFC50591EF56FC009062CB54 /* ClipItem.swift */; };
 		62F5F6B5CD566D3D8DB2C86F /* FinderBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21F0F313A191283E2C7C1BA /* FinderBridge.swift */; };
@@ -161,6 +162,7 @@
 		BFAFD01FC4A72223D4D0644D /* ClipboardMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardMonitor.swift; sourceTree = "<group>"; };
 		C1E9B82930E4EC5734E161D6 /* ZipStoreWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipStoreWriter.swift; sourceTree = "<group>"; };
 		C5528EBDB261C5C7B00CF5DE /* DownloadGridItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadGridItemView.swift; sourceTree = "<group>"; };
+		D25A65B3FB21378448C42643 /* NotchShelfDragOut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchShelfDragOut.swift; sourceTree = "<group>"; };
 		D9568B2AEE54242DF9B0750F /* NotchDropTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchDropTypes.swift; sourceTree = "<group>"; };
 		DFC50591EF56FC009062CB54 /* ClipItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipItem.swift; sourceTree = "<group>"; };
 		E18344BEA68537509969B9EC /* FocusEffectModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusEffectModifier.swift; sourceTree = "<group>"; };
@@ -295,6 +297,7 @@
 				D9568B2AEE54242DF9B0750F /* NotchDropTypes.swift */,
 				5948E085E9CE92BB71E43286 /* NotchGeometry.swift */,
 				AF30C50AA9745E584B4E8B2B /* NotchShelfController.swift */,
+				D25A65B3FB21378448C42643 /* NotchShelfDragOut.swift */,
 				958BDC1090D7B833BAB1D190 /* NotchShelfDropHandler.swift */,
 				ED312B99AF82F7D436E376AD /* NotchShelfStore.swift */,
 				19EEBF512E6228FFF29384AD /* NotchShelfView.swift */,
@@ -483,6 +486,7 @@
 				8922DA52DAB24CB5F0DD2ECC /* NotchDropTypes.swift in Sources */,
 				BC31A04ECDAF00258D10EC03 /* NotchGeometry.swift in Sources */,
 				283D20B2DD61C02CE802AD5C /* NotchShelfController.swift in Sources */,
+				5870C1245F809B8F8D89A634 /* NotchShelfDragOut.swift in Sources */,
 				DE7AEBC11C0E292A654101F9 /* NotchShelfDropHandler.swift in Sources */,
 				1E0BC23E04D86A61CF90297E /* NotchShelfStore.swift in Sources */,
 				A5534E770F0E5BACDFC47D92 /* NotchShelfView.swift in Sources */,

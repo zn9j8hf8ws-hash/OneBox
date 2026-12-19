@@ -8,10 +8,35 @@ final class NotchShelfHostingView: NSHostingView<NotchShelfView> {
     var onDropPasteboard: ((NSPasteboard) -> Bool)?
     var onDragEnter: (() -> Void)?
     var onDragExit: (() -> Void)?
+    var onHoverChange: ((Bool) -> Void)?
+    private var hoverTracking: NSTrackingArea?
 
     required init(rootView: NotchShelfView) {
         super.init(rootView: rootView)
         registerForDraggedTypes(NotchDropTypes.dropTypes)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTracking { removeTrackingArea(hoverTracking) }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        hoverTracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        onHoverChange?(true)
+        super.mouseEntered(with: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onHoverChange?(false)
+        super.mouseExited(with: event)
     }
 
     @available(*, unavailable)
@@ -184,6 +209,7 @@ final class NotchShelfController: ObservableObject {
         host.onDragEnter = { [weak self] in self?.dropDragEntered() }
         host.onDragExit = { [weak self] in self?.dropDragExited() }
         host.onDropPasteboard = { [weak self] pasteboard in self?.handleDrop(pasteboard: pasteboard) ?? false }
+        host.onHoverChange = { [weak self] inside in self?.shelfHoverChanged(inside) }
         hostingView = host
         p.contentView = host
         panel = p
@@ -238,10 +264,17 @@ final class NotchShelfController: ObservableObject {
         }
     }
 
+    private var isMouseInsidePanel: Bool {
+        guard let panel else { return false }
+        return panel.frame.contains(NSEvent.mouseLocation)
+    }
+
     private func scheduleCollapse(reason: String, delay: TimeInterval) {
         collapseWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isExpanded, self.receivingCount == 0, !self.isDraggingOut else { return }
+            // 以鼠标实际位置为准：还在面板上就不收，等鼠标离开时跟踪区会再次触发
+            guard !self.isMouseInsidePanel else { return }
             self.collapse(reason: reason)
         }
         collapseWork = work
@@ -313,13 +346,15 @@ final class NotchShelfController: ObservableObject {
         if handled {
             // A 方案：拖入完成后面板自己成为键盘窗口（不激活 OneBox），Esc 才能收起
             panel?.makeKey()
+        } else {
+            showMessage("这次拖拽里没有可接收的内容")
         }
         return handled
     }
 
     /// 文件承诺每完成一个就调用；全部收完且鼠标不在面板上时按规则延迟收起
     func promiseReceiveDidFinish() {
-        if receivingCount == 0, !hoverInside, isExpanded, !isDraggingOut {
+        if receivingCount == 0, isExpanded, !isDraggingOut {
             scheduleCollapse(reason: "receiveDone", delay: 0.6)
         }
     }
@@ -329,12 +364,53 @@ final class NotchShelfController: ObservableObject {
         if inside {
             collapseWork?.cancel()
             collapseWork = nil
-        } else {
+        } else if isExpanded {
             scheduleCollapse(reason: "hoverExit", delay: 0.6)
         }
     }
 
     func cardHoverChanged(inside: Bool) {}
+
+    // MARK: - 点击 / 拖出
+
+    func handleCardClick(itemID: UUID?, command: Bool) {
+        guard let itemID, let item = store.items.first(where: { $0.id == itemID }) else { return }
+        if command {
+            toggleSelection(itemID)
+        } else {
+            selectedIDs.removeAll()
+            openItem(item)
+        }
+    }
+
+    /// 组装要拖出的项目：按在已选中的卡片上就拖整组，否则只拖这一张
+    func makeDraggingItems(for itemID: UUID, anchorView: NSView) -> [NSDraggingItem]? {
+        var targets: [NotchShelfItem]
+        if selectedIDs.contains(itemID) {
+            targets = store.items.filter { selectedIDs.contains($0.id) && !$0.unavailable }
+        } else {
+            targets = store.items.filter { $0.id == itemID && !$0.unavailable }
+        }
+        guard !targets.isEmpty else { return nil }
+        targets = targets.sorted { $0.createdAt < $1.createdAt }
+        return NotchDragPayload.draggingItems(for: targets, store: store, anchorView: anchorView)
+    }
+
+    func dragOutDidBegin(itemCount: Int) {
+        isDraggingOut = true
+        collapseWork?.cancel()
+        collapseWork = nil
+        NotchDebugLog.shared.log("dragOut begin items=\(itemCount)")
+    }
+
+    func dragOutDidEnd(operation: NSDragOperation) {
+        isDraggingOut = false
+        NotchDebugLog.shared.log("dragOut end operation=\(operation.rawValue)")
+        // 拖出取消或失败时卡片原样保留；鼠标已离开就按规则收起（位置在 scheduleCollapse 里再确认）
+        if isExpanded, receivingCount == 0 {
+            scheduleCollapse(reason: "dragOutEnded", delay: 0.6)
+        }
+    }
 
     // MARK: - 卡片操作
 

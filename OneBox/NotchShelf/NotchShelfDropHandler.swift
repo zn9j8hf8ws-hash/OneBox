@@ -17,6 +17,8 @@ final class NotchShelfDropHandler {
         return queue
     }()
 
+    private var pendingPromises: [UUID: DispatchWorkItem] = [:]
+
     init(controller: NotchShelfController) {
         self.controller = controller
         self.store = controller.store
@@ -63,6 +65,14 @@ final class NotchShelfDropHandler {
            let url = URL(string: fileString),
            url.isFileURL {
             addExternalFile(url)
+            return true
+        }
+        // 旧式多文件列表（部分来源一次拖多个文件时只有这一种类型）
+        if let paths = item.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String],
+           !paths.isEmpty {
+            for path in paths {
+                addExternalFile(URL(fileURLWithPath: path))
+            }
             return true
         }
 
@@ -210,8 +220,17 @@ final class NotchShelfDropHandler {
                 controller.showMessage("无法创建接收目录")
                 continue
             }
+            let token = UUID()
             controller.receivingCount += 1
             NotchDebugLog.shared.log("promise start count=\(controller.receivingCount)")
+            // 兜底超时：来源异常导致承诺一直不落地时，不能把面板永久卡在“正在接收”
+            let watchdog = DispatchWorkItem { [weak self] in
+                Task { @MainActor in
+                    self?.promiseTimedOut(token: token, staging: staging)
+                }
+            }
+            pendingPromises[token] = watchdog
+            DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: watchdog)
             receiver.receivePromisedFiles(
                 atDestination: staging,
                 options: [:],
@@ -220,13 +239,28 @@ final class NotchShelfDropHandler {
                 let receivedURL = fileURL
                 let receiveError = error
                 Task { @MainActor in
-                    self?.finishPromise(receivedURL: receivedURL, error: receiveError, staging: staging)
+                    self?.finishPromise(token: token, receivedURL: receivedURL, error: receiveError, staging: staging)
                 }
             }
         }
     }
 
-    private func finishPromise(receivedURL: URL?, error: Error?, staging: URL) {
+    private func promiseTimedOut(token: UUID, staging: URL) {
+        guard pendingPromises.removeValue(forKey: token) != nil else { return }
+        try? fm.removeItem(at: staging)
+        controller.receivingCount = max(0, controller.receivingCount - 1)
+        controller.showMessage("接收超时，请重新拖入")
+        NotchDebugLog.shared.log("promise timeout remaining=\(controller.receivingCount)")
+        controller.promiseReceiveDidFinish()
+    }
+
+    private func finishPromise(token: UUID, receivedURL: URL?, error: Error?, staging: URL) {
+        guard let watchdog = pendingPromises.removeValue(forKey: token) else {
+            // 已经超时并清过场
+            try? fm.removeItem(at: staging)
+            return
+        }
+        watchdog.cancel()
         defer {
             try? fm.removeItem(at: staging)
             controller.receivingCount = max(0, controller.receivingCount - 1)
