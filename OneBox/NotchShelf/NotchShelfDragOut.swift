@@ -90,12 +90,16 @@ final class NotchIconCellView: NSView, NSDraggingSource {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// 只有本 App 的鼠标按下/拖动/松开才由格子接管；
-    /// 外部应用往里拖文件时让命中测试穿过格子，交给宿主视图当拖放目标。
+    /// 只在「本 App 自己正在按/拖这个格子」时才接管命中；
+    /// 外部应用往里拖文件时返回 nil，让命中继续落到玻璃底，再交给宿主视图当拖放目标。
+    private static var trackingOwnMouse = false
+
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let event = NSApp.currentEvent else { return super.hitTest(point) }
+        guard let event = NSApp.currentEvent else { return nil }
         switch event.type {
-        case .leftMouseDown, .leftMouseDragged, .leftMouseUp:
+        case .leftMouseDown, .leftMouseUp:
+            return super.hitTest(point)
+        case .leftMouseDragged where Self.trackingOwnMouse:
             return super.hitTest(point)
         default:
             return nil
@@ -213,6 +217,7 @@ final class NotchIconCellView: NSView, NSDraggingSource {
     // MARK: - 鼠标
 
     override func mouseDown(with event: NSEvent) {
+        Self.trackingOwnMouse = true
         downPoint = event.locationInWindow
         dragStarted = false
     }
@@ -233,6 +238,7 @@ final class NotchIconCellView: NSView, NSDraggingSource {
         defer {
             downPoint = nil
             dragStarted = false
+            Self.trackingOwnMouse = false
         }
         guard let down = downPoint, !dragStarted, let item else { return }
         guard hypot(event.locationInWindow.x - down.x, event.locationInWindow.y - down.y) < 4 else { return }
@@ -288,6 +294,7 @@ final class NotchIconCellView: NSView, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        Self.trackingOwnMouse = false
         controller?.dragOutDidEnd(operation: operation)
     }
 }

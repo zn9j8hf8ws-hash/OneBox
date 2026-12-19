@@ -375,8 +375,11 @@ final class AdaptiveGlassSurfaceNSView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) 未实现") }
 
-    /// 纯背景：不参与任何鼠标/拖放命中测试，事件全部穿透给上层
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    /// 纯背景：不参与命中测试，把命中交还给窗口内容视图（宿主）。
+    /// 注意不能直接返回 nil：SwiftUI 宿主会因此判定整块区域不可命中，外部拖放就收不到了。
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        window?.contentView ?? superview
+    }
 
     deinit {
         captureTask?.cancel()
