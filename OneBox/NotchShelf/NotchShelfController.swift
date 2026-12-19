@@ -83,6 +83,8 @@ final class NotchShelfController: ObservableObject {
     @Published var focusedID: UUID?
     @Published var isDraggingOut = false
     @Published var message: String?
+    @Published private(set) var isAnimating = false
+    @Published var anim = NotchShelfAnimSnapshot()
 
     let store: NotchShelfStore
     private let quickLookController = QuickLookController()
@@ -102,6 +104,57 @@ final class NotchShelfController: ObservableObject {
     private var dragHoverExpanded = false
     private var dragPasteboardActive = false
     private var started = false
+
+    // MARK: - 动效状态
+    static let slimeDripMargin: CGFloat = 46
+    var animationStyleSetting: NotchShelfAnimationStyle { NotchShelfAnimationStyle.current }
+    var expandedContentWidth: CGFloat { max(380, notchWidth + 160) }
+    var expandedContentHeight: CGFloat { notchHeight + Self.expandedContentHeight }
+
+    private var animStyle: NotchShelfAnimationStyle = .slime
+    private var animOpening = false
+    private var animFast = false
+    private var animTimer: Timer?
+    private var lastTickTime: CFTimeInterval = 0
+    private var visualPanelFrame: NSRect = .zero
+
+    private var bodyW: CGFloat = 0
+    private var bodyH: CGFloat = 0
+    private var velW: CGFloat = 0
+    private var velH: CGFloat = 0
+    private var targetW: CGFloat = 0
+    private var targetH: CGFloat = 0
+
+    private var fastFromW: CGFloat = 0
+    private var fastFromH: CGFloat = 0
+    private var fastElapsed: Double = 0
+
+    private var glossT: Double = -1
+    private var flashT: Double = -1
+    private var scriptT: Double = 0
+    private var scriptFlashed = false
+    private var snapScriptActive = false
+
+    private struct DripState {
+        var radius: CGFloat
+        var frac: CGFloat
+        var k: CGFloat
+        var zetaMul: CGFloat
+        var y: CGFloat
+        var vy: CGFloat
+    }
+    private var dripState: [DripState] = []
+
+    private struct SplashState {
+        var x: CGFloat
+        var y: CGFloat
+        var vx: CGFloat
+        var vy: CGFloat
+        var radius: CGFloat
+        var life: Double
+        var maxLife: Double
+    }
+    private var splashState: [SplashState] = []
     private var isEnabled: Bool {
         UserDefaults.standard.object(forKey: "notchShelfEnabled") as? Bool ?? true
     }
@@ -150,6 +203,8 @@ final class NotchShelfController: ObservableObject {
     }
 
     func stop() {
+        stopAnimTimer()
+        isAnimating = false
         monitor?.stop()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
@@ -176,6 +231,8 @@ final class NotchShelfController: ObservableObject {
             monitor?.start()
             relayout()
         } else {
+            stopAnimTimer()
+            isAnimating = false
             monitor?.stop()
             collapseWork?.cancel()
             collapseWork = nil
@@ -199,8 +256,19 @@ final class NotchShelfController: ObservableObject {
         notchWidth = newLayout.notchRect.width
         ensurePanel()
         guard let panel else { return }
-        let frame = isExpanded ? expandedFrame(newLayout) : collapsedFrame(newLayout)
-        panel.setFrame(frame, display: true)
+        if !isAnimating {
+            let frame: NSRect
+            if isExpanded {
+                let w = max(380, newLayout.notchRect.width + 160)
+                let h = newLayout.notchRect.height + Self.expandedContentHeight
+                frame = windowFrame(width: w, height: h, layout: newLayout, style: NotchShelfAnimationStyle.current)
+                visualPanelFrame = visualFrame(width: w, height: h, layout: newLayout)
+            } else {
+                frame = collapsedFrame(newLayout)
+                visualPanelFrame = frame
+            }
+            panel.setFrame(frame, display: true)
+        }
         panel.orderFrontRegardless()
         NotchDebugLog.shared.log(
             "relayout notch=\(Int(newLayout.notchRect.width))x\(Int(newLayout.notchRect.height)) screen=\(Int(newLayout.screen.frame.width))x\(Int(newLayout.screen.frame.height))"
@@ -257,7 +325,7 @@ final class NotchShelfController: ObservableObject {
         dragHoverExpanded = (reason == "dragHover")
         store.refreshAvailability()
         NotchDebugLog.shared.log("expand reason=\(reason)")
-        animate(panel, to: expandedFrame(layout))
+        startAnimation(opening: true, fast: reason == "dragHover", layout: layout)
         panel.orderFrontRegardless()
         if reason == "click" {
             panel.makeKey()
@@ -273,21 +341,470 @@ final class NotchShelfController: ObservableObject {
         selectedIDs.removeAll()
         focusedID = nil
         NotchDebugLog.shared.log("collapse reason=\(reason)")
-        animate(panel, to: collapsedFrame(layout))
+        startAnimation(opening: false, fast: false, layout: layout)
         panel.resignKey()
     }
 
-    private func animate(_ panel: NSWindow, to frame: NSRect) {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = isExpanded ? 0.22 : 0.16
-            context.timingFunction = CAMediaTimingFunction(name: isExpanded ? .easeOut : .easeIn)
-            panel.animator().setFrame(frame, display: true)
+    private func expandedWidth(_ layout: NotchLayout) -> CGFloat {
+        max(380, layout.notchRect.width + 160)
+    }
+
+    private func expandedHeight(_ layout: NotchLayout) -> CGFloat {
+        layout.notchRect.height + Self.expandedContentHeight
+    }
+
+    private func panelX(forWidth width: CGFloat, layout: NotchLayout) -> CGFloat {
+        let screen = layout.screen.frame
+        var x = layout.notchRect.midX - width / 2
+        x = max(screen.minX + 8, min(x, screen.maxX - width - 8))
+        return x
+    }
+
+    private func windowFrame(width: CGFloat, height: CGFloat, layout: NotchLayout, style: NotchShelfAnimationStyle) -> NSRect {
+        let margin: CGFloat = (style == .slime && !animFast && (isExpanded || isAnimating)) ? Self.slimeDripMargin : 0
+        let x = panelX(forWidth: width, layout: layout)
+        let top = layout.notchRect.maxY
+        return NSRect(x: x, y: top - height - margin, width: width, height: height + margin)
+    }
+
+    private func visualFrame(width: CGFloat, height: CGFloat, layout: NotchLayout) -> NSRect {
+        let x = panelX(forWidth: width, layout: layout)
+        let top = layout.notchRect.maxY
+        return NSRect(x: x, y: top - height, width: width, height: height)
+    }
+
+    // MARK: - 动效引擎
+
+    private func clamp(_ v: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat {
+        max(lo, min(hi, v))
+    }
+
+    private func easeOutCubic(_ p: CGFloat) -> CGFloat { 1 - pow(1 - p, 3) }
+    private func easeInCubic(_ p: CGFloat) -> CGFloat { p * p * p }
+    private func easeOutBack(_ p: CGFloat, _ s: CGFloat) -> CGFloat {
+        let q = p - 1
+        return 1 + (s + 1) * q * q * q + s * q * q
+    }
+
+    private func ensureAnimTimer() {
+        guard animTimer == nil else { return }
+        lastTickTime = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 90.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tickAnimation() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        animTimer = timer
+    }
+
+    private func stopAnimTimer() {
+        animTimer?.invalidate()
+        animTimer = nil
+    }
+
+    private func makeDripStates() {
+        let defs: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (15, -0.32, 120, 0.86),
+            (19, -0.10, 95, 0.72),
+            (13, 0.14, 140, 0.95),
+            (17, 0.34, 105, 0.78)
+        ]
+        dripState = defs.map { (r, frac, k, zetaMul) in
+            DripState(radius: r, frac: frac, k: k, zetaMul: zetaMul, y: bodyH - r * 0.95, vy: 0)
         }
     }
 
+    private func spawnSplashes(_ count: Int) {
+        let bottom = bodyH
+        for _ in 0..<count {
+            let dir = CGFloat.random(in: -1...1)
+            splashState.append(SplashState(
+                x: bodyW / 2 + CGFloat.random(in: -0.28...0.28) * bodyW,
+                y: bottom - 6,
+                vx: dir * 150 + CGFloat.random(in: -30...30),
+                vy: 90 + CGFloat.random(in: 0...170),
+                radius: 5 + CGFloat.random(in: 0...5),
+                life: 0,
+                maxLife: 0.45 + Double.random(in: 0...0.22)
+            ))
+        }
+    }
+
+    private func startAnimation(opening: Bool, fast: Bool, layout: NotchLayout) {
+        let style = NotchShelfAnimationStyle.current
+        let W0 = layout.notchRect.width, H0 = layout.notchRect.height
+        let W1 = expandedWidth(layout), H1 = expandedHeight(layout)
+        let wasAnimating = isAnimating
+
+        animStyle = style
+        animOpening = opening
+        animFast = fast
+        targetW = opening ? W1 : W0
+        targetH = opening ? H1 : H0
+
+        if !wasAnimating {
+            bodyW = opening ? W0 : W1
+            bodyH = opening ? H0 : H1
+            velW = 0
+            velH = 0
+        } else {
+            // 中途反向：从当前尺寸继续，不跳变
+            if animFast {
+                fastFromW = bodyW
+                fastFromH = bodyH
+                fastElapsed = 0
+            }
+        }
+        fastFromW = bodyW
+        fastFromH = bodyH
+        fastElapsed = 0
+
+        glossT = (opening && style == .squeeze) ? 0 : -1
+        flashT = -1
+        scriptT = 0
+        scriptFlashed = false
+        snapScriptActive = (style == .snap && !fast)
+        if style == .slime && !fast {
+            if dripState.isEmpty || !wasAnimating { makeDripStates() }
+            if !opening && wasAnimating {
+                // 收起时保留现有滴的状态即可
+            }
+        } else {
+            dripState = []
+        }
+
+        isAnimating = true
+        ensureAnimTimer()
+    }
+
+    private func applyDropKick() {
+        guard isExpanded, let layout else { return }
+        let W1 = expandedWidth(layout), H1 = expandedHeight(layout)
+        if !isAnimating {
+            animStyle = NotchShelfAnimationStyle.current
+            animOpening = true
+            animFast = false
+            targetW = W1
+            targetH = H1
+            bodyW = W1
+            bodyH = H1
+            velW = 0
+            velH = 0
+            snapScriptActive = false
+            isAnimating = true
+            if animStyle == .slime { makeDripStates() }
+        }
+        switch animStyle {
+        case .slime:
+            velH -= 260
+            velW += 150
+            spawnSplashes(4)
+        case .squeeze:
+            velH -= 110
+            velW += 70
+        case .unroll:
+            velH -= 110
+            velW += 60
+        case .ink:
+            velH -= 90
+            velW += 50
+        case .snap:
+            velH -= 60
+            velW += 35
+            flashT = 0
+            snapScriptActive = false
+        }
+        ensureAnimTimer()
+    }
+
+    private func tickAnimation() {
+        guard isAnimating, let layout, let panel else {
+            stopAnimTimer()
+            return
+        }
+        let now = CACurrentMediaTime()
+        let dt = min(0.033, max(0.001, now - lastTickTime))
+        lastTickTime = now
+
+        let W0 = layout.notchRect.width, H0 = layout.notchRect.height
+        let W1 = expandedWidth(layout), H1 = expandedHeight(layout)
+
+        var snap = NotchShelfAnimSnapshot()
+        var finished = false
+        var scaleX: CGFloat = 1
+        var scaleY: CGFloat = 1
+
+        if animFast {
+            // 拖拽经过等快速展开：无弹
+            let dur: Double = animOpening ? 0.14 : 0.12
+            fastElapsed += dt
+            let p = clamp(CGFloat(fastElapsed / dur), 0, 1)
+            if animOpening {
+                let q = easeOutCubic(p)
+                bodyW = fastFromW + (W1 - fastFromW) * q
+                bodyH = fastFromH + (H1 - fastFromH) * q
+            } else {
+                let q = easeInCubic(p)
+                bodyW = fastFromW + (W0 - fastFromW) * q
+                bodyH = fastFromH + (H0 - fastFromH) * q
+            }
+            let openP = clamp((bodyH - H0) / max(1, H1 - H0), 0, 1)
+            snap.cornerRadius = 8 + 14 * openP
+            snap.contentAlpha = openP
+            snap.contentOffsetY = 0
+            finished = p >= 1
+        } else if animStyle == .snap {
+            if snapScriptActive {
+                scriptT += dt
+                if animOpening {
+                    let dur = 0.22
+                    let p = clamp(CGFloat(scriptT / dur), 0, 1)
+                    let hf: CGFloat
+                    let wf: CGFloat
+                    if p < 0.45 {
+                        let q = p / 0.45
+                        hf = easeOutCubic(q) * 0.96
+                        wf = easeOutCubic(clamp(p / 0.62, 0, 1)) * 0.97
+                    } else {
+                        let q = (p - 0.45) / 0.55
+                        hf = 0.96 + 0.04 * easeOutBack(q, 0.28)
+                        wf = 0.97 + 0.03 * easeOutCubic(q)
+                    }
+                    bodyW = W0 + (W1 - W0) * wf
+                    bodyH = H0 + (H1 - H0) * hf
+                    if p > 0.66 && !scriptFlashed {
+                        scriptFlashed = true
+                        flashT = 0
+                    }
+                    if p >= 1 {
+                        bodyW = W1
+                        bodyH = H1
+                        snapScriptActive = false
+                        finished = true
+                    }
+                } else {
+                    let dur = 0.13
+                    let p = clamp(CGFloat(scriptT / dur), 0, 1)
+                    let q = easeInCubic(p)
+                    bodyW = W1 + (W0 - W1) * q
+                    bodyH = H1 + (H0 - H1) * q
+                    if p >= 1 {
+                        bodyW = W0
+                        bodyH = H0
+                        snapScriptActive = false
+                        finished = true
+                    }
+                }
+                velW = 0
+                velH = 0
+            } else {
+                // 落文件后的微弹（临界阻尼，不来回晃）
+                let k: CGFloat = 260
+                let c: CGFloat = 2 * sqrt(k) * 1.0
+                stepSpring(&bodyW, &velW, targetW, k, c, dt)
+                stepSpring(&bodyH, &velH, targetH, k, c, dt)
+                bodyW = clamp(bodyW, W0 * 0.98, W1 * 1.03)
+                bodyH = clamp(bodyH, H0 * 0.96, H1 * 1.03)
+                finished = abs(bodyW - targetW) < 0.12 && abs(velW) < 1.0
+                    && abs(bodyH - targetH) < 0.12 && abs(velH) < 1.0
+            }
+            let openP = clamp((bodyH - H0) / max(1, H1 - H0), 0, 1)
+            snap.cornerRadius = 8 + 14 * openP
+            snap.contentAlpha = clamp(openP * 1.5, 0, 1)
+            snap.contentOffsetY = (1 - openP) * -6
+        } else {
+            // 弹簧类：史莱姆 / 高光挤压 / 卷轴 / 墨滴
+            let zeta: CGFloat
+            let squash: CGFloat
+            switch animStyle {
+            case .slime: zeta = 0.53; squash = 1.0
+            case .squeeze: zeta = 0.78; squash = 0.9
+            case .unroll: zeta = 0.92; squash = 0.5
+            case .ink: zeta = 0.85; squash = 0.3
+            default: zeta = 1.0; squash = 0.5
+            }
+            let k: CGFloat = 260
+            let c: CGFloat = 2 * sqrt(k) * zeta
+            stepSpring(&bodyW, &velW, targetW, k, c, dt)
+            stepSpring(&bodyH, &velH, targetH, k, c, dt)
+
+            if animStyle == .slime && bodyH > H1 * 1.12 { bodyH = H1 * 1.12; velH *= -0.25 }
+            if animStyle == .slime && bodyH < H0 * 0.90 { bodyH = H0 * 0.90; velH *= -0.25 }
+            if bodyH > H1 * 1.12 { bodyH = H1 * 1.12; velH *= -0.25 }
+            if bodyH < H0 * 0.90 { bodyH = H0 * 0.90; velH *= -0.25 }
+            if bodyW > W1 * 1.10 { bodyW = W1 * 1.10; velW *= -0.25 }
+            if bodyW < W0 * 0.94 { bodyW = W0 * 0.94; velW *= -0.2 }
+
+            let stretch = clamp((velH / 1400) * 0.7 * squash + (velW / 1400) * 0.3 * squash, -0.12, 0.13)
+            scaleX = 1 - stretch * 0.55
+            scaleY = 1 + stretch * 0.22
+
+            let openP = clamp((bodyH - H0) / max(1, H1 - H0), 0, 1.08)
+            let openClamped = clamp(openP, 0, 1)
+            snap.cornerRadius = 8 + 14 * openClamped
+
+            let contentAlpha: CGFloat
+            switch animStyle {
+            case .unroll: contentAlpha = clamp(openP * 3.0, 0, 1)
+            default: contentAlpha = clamp(openP * 1.5, 0, 1)
+            }
+            snap.contentAlpha = contentAlpha
+            let contentSlide: CGFloat = (animStyle == .unroll) ? 0 : -6
+            snap.contentOffsetY = (1 - openClamped) * contentSlide
+            var csx = 1 - stretch * 0.25
+            var csy = 1 + stretch * 0.18
+            if animStyle == .squeeze {
+                let cs = clamp(0.90 + 0.10 * openClamped + max(0, openP - 1) * 0.9, 0.90, 1.055)
+                csy *= cs
+                csx *= 1 / sqrt(cs)
+            }
+            snap.contentScaleX = csx
+            snap.contentScaleY = csy
+
+            // 高光扫过
+            if glossT >= 0 {
+                glossT += Double(dt)
+                let gp = clamp(CGFloat(glossT / 0.46), 0, 1)
+                snap.glossOpacity = sin(.pi * gp) * 0.95
+                snap.glossCenterY = -150 + (H1 + 300) * gp
+                if glossT >= 0.46 { glossT = -1 }
+            }
+
+            // 墨滴圆形扩散
+            if animStyle == .ink {
+                let baseR = hypot(W0 / 2, H0) + 4
+                let endR = hypot(W1 / 2, H1) + 20
+                snap.inkRadius = baseR + (endR - baseR) * openClamped
+            }
+
+            // 卷轴卷边
+            var rollMoving = false
+            if animStyle == .unroll {
+                let speed = abs(velH) * 0.6 + abs(velW) * 0.25
+                let ra = clamp(speed / 420, 0, 0.92)
+                snap.rollOpacity = ra
+                if ra > 0.02 { rollMoving = true }
+            }
+
+            let settledW = abs(bodyW - targetW) < 0.12 && abs(velW) < 1.0
+            let settledH = abs(bodyH - targetH) < 0.12 && abs(velH) < 1.0
+            let glossMoving = glossT >= 0
+            finished = settledW && settledH && !glossMoving && !rollMoving
+        }
+
+        // 飞溅液滴
+        var splashesAlive = false
+        var i = splashState.count - 1
+        while i >= 0 {
+            splashState[i].life += Double(dt)
+            if splashState[i].life >= splashState[i].maxLife {
+                splashState.remove(at: i)
+            } else {
+                splashesAlive = true
+                splashState[i].vy += 1500 * dt
+                splashState[i].x += splashState[i].vx * dt
+                splashState[i].y += splashState[i].vy * dt
+            }
+            i -= 1
+        }
+
+        // 卡扣亮线
+        var flashMoving = false
+        if flashT >= 0 {
+            flashT += Double(dt)
+            let fa = clamp(CGFloat(1 - flashT / 0.3), 0, 1)
+            snap.flashOpacity = fa * 0.9
+            if flashT < 0.3 { flashMoving = true } else { flashT = -1; snap.flashOpacity = 0 }
+        }
+
+        // 史莱姆底部粘液滴
+        var dripsMoving = false
+        if animStyle == .slime && !animFast {
+            let bw = bodyW * scaleX
+            let bh = max(2, bodyH * scaleY)
+            for idx in dripState.indices {
+                let r = dripState[idx].radius
+                let restY = bh - r * 0.95
+                let dk = dripState[idx].k
+                let dz = max(0.08, min(0.65, 0.53 * dripState[idx].zetaMul))
+                let dc = 2 * sqrt(dk) * dz
+                let a = -dk * (dripState[idx].y - restY) - dc * dripState[idx].vy
+                dripState[idx].vy += a * dt
+                dripState[idx].y += dripState[idx].vy * dt
+                let maxDrop = bh + r * 2.4
+                if dripState[idx].y > maxDrop { dripState[idx].y = maxDrop; dripState[idx].vy *= -0.15 }
+                let minY = bh - r * 1.6
+                if dripState[idx].y < minY { dripState[idx].y = minY; dripState[idx].vy *= 0.4 }
+                let cx = bodyW / 2 + dripState[idx].frac * bodyW * scaleX
+                snap.drips.append(NotchShelfDrip(x: cx, y: dripState[idx].y * scaleY, radius: r))
+                if abs(dripState[idx].vy) > 3 || abs(dripState[idx].y - restY) > 0.6 { dripsMoving = true }
+            }
+            _ = bw
+        }
+        snap.splashes = splashState.map { NotchShelfSplash(x: $0.x, y: $0.y, radius: $0.radius * CGFloat(1 - $0.life / $0.maxLife)) }
+
+        snap.bodyWidth = bodyW
+        snap.bodyHeight = bodyH
+
+        // 更新窗口尺寸（顶部固定，史莱姆模式底部留透明余量放小液团）
+        let wf = windowFrame(width: bodyW, height: bodyH, layout: layout, style: animStyle)
+        panel.setFrame(wf, display: true)
+        visualPanelFrame = visualFrame(width: bodyW, height: bodyH, layout: layout)
+        anim = snap
+
+        let allSettled = finished && !splashesAlive && !flashMoving && !dripsMoving
+        if allSettled {
+            finishAnimation(layout: layout, panel: panel)
+        }
+    }
+
+    private func stepSpring(_ x: inout CGFloat, _ v: inout CGFloat, _ target: CGFloat, _ k: CGFloat, _ c: CGFloat, _ dt: CGFloat) {
+        let a = -k * (x - target) - c * v
+        let nv = v + a * dt
+        x += nv * dt
+        v = nv
+    }
+
+    private func finishAnimation(layout: NotchLayout, panel: NSWindow) {
+        isAnimating = false
+        stopAnimTimer()
+        if animOpening {
+            let W1 = expandedWidth(layout), H1 = expandedHeight(layout)
+            bodyW = W1
+            bodyH = H1
+            velW = 0
+            velH = 0
+            let wf = windowFrame(width: W1, height: H1, layout: layout, style: animStyle)
+            panel.setFrame(wf, display: true)
+            visualPanelFrame = visualFrame(width: W1, height: H1, layout: layout)
+            anim = NotchShelfAnimSnapshot(
+                bodyWidth: W1,
+                bodyHeight: H1,
+                cornerRadius: 22,
+                contentAlpha: 1,
+                contentOffsetY: 0,
+                contentScaleX: 1,
+                contentScaleY: 1
+            )
+        } else {
+            let W0 = layout.notchRect.width, H0 = layout.notchRect.height
+            bodyW = W0
+            bodyH = H0
+            velW = 0
+            velH = 0
+            panel.setFrame(collapsedFrame(layout), display: true)
+            visualPanelFrame = collapsedFrame(layout)
+            anim = NotchShelfAnimSnapshot(bodyWidth: W0, bodyHeight: H0, cornerRadius: 8)
+        }
+        splashState.removeAll()
+        dripState.removeAll()
+        glossT = -1
+        flashT = -1
+        snapScriptActive = false
+    }
+
     private var isMouseInsidePanel: Bool {
-        guard let panel else { return false }
-        return panel.frame.contains(NSEvent.mouseLocation)
+        guard panel != nil else { return false }
+        return visualPanelFrame.contains(NSEvent.mouseLocation)
     }
 
     private func scheduleCollapse(reason: String, delay: TimeInterval) {
@@ -311,7 +828,7 @@ final class NotchShelfController: ObservableObject {
     private func handleMouseDown(_ point: CGPoint) {
         guard isEnabled, let layout else { return }
         if isExpanded {
-            if let panel, !panel.frame.contains(point) {
+            if !visualPanelFrame.contains(point) {
                 collapse(reason: "clickOutside")
             }
         } else if layout.notchRect.contains(point) {
@@ -369,6 +886,8 @@ final class NotchShelfController: ObservableObject {
         let handled = dropHandler.handleDrop(pasteboard: pasteboard)
         NotchDebugLog.shared.log("drop handled=\(handled)")
         if handled {
+            // 落文件后按当前动效轻轻“砸”一下（史莱姆会溅出粘液滴）
+            applyDropKick()
             // A 方案：拖入完成后面板自己成为键盘窗口（不激活 OneBox），Esc 才能收起
             panel?.makeKey()
         } else {

@@ -11,6 +11,7 @@ struct NotchIconCell: NSViewRepresentable {
     let title: String
     let isSelected: Bool
     let toneDark: Bool
+    let animationStyle: NotchShelfAnimationStyle
     let controller: NotchShelfController
 
     func makeNSView(context: Context) -> NotchIconCellView {
@@ -22,6 +23,7 @@ struct NotchIconCell: NSViewRepresentable {
             title: title,
             isSelected: isSelected,
             toneDark: toneDark,
+            animationStyle: animationStyle,
             controller: controller
         )
         return view
@@ -35,6 +37,7 @@ struct NotchIconCell: NSViewRepresentable {
             title: title,
             isSelected: isSelected,
             toneDark: toneDark,
+            animationStyle: animationStyle,
             controller: controller
         )
     }
@@ -47,6 +50,8 @@ final class NotchIconCellView: NSView, NSDraggingSource {
     private var titleText: String = ""
     private var isSelectedCell = false
     private var toneDark = true
+    private var popStyle: NotchShelfAnimationStyle = .slime
+    private var lastAnimatedID: UUID?
     private weak var controller: NotchShelfController?
 
     private var hovered = false
@@ -65,6 +70,7 @@ final class NotchIconCellView: NSView, NSDraggingSource {
         title: String,
         isSelected: Bool,
         toneDark: Bool,
+        animationStyle: NotchShelfAnimationStyle,
         controller: NotchShelfController
     ) {
         let needsRedraw = self.item?.id != item.id
@@ -79,9 +85,11 @@ final class NotchIconCellView: NSView, NSDraggingSource {
         self.titleText = title
         self.isSelectedCell = isSelected
         self.toneDark = toneDark
+        self.popStyle = animationStyle
         self.controller = controller
         self.toolTip = item.title
         if needsRedraw { needsDisplay = true }
+        playPopIfNeeded()
     }
 
     override var acceptsFirstResponder: Bool { false }
@@ -213,6 +221,74 @@ final class NotchIconCellView: NSView, NSDraggingSource {
             .paragraphStyle: paragraph
         ]
         (titleText as NSString).draw(in: titleRect, withAttributes: attrs)
+    }
+
+    // MARK: - 弹入动效
+
+    /// 新拖入的卡片（createdAt 很新）按当前动效样式弹出来一次
+    private func playPopIfNeeded() {
+        guard let item else { return }
+        guard lastAnimatedID != item.id else { return }
+        let age = Date().timeIntervalSince(item.createdAt)
+        guard age >= 0, age < 1.2 else {
+            lastAnimatedID = item.id
+            return
+        }
+        lastAnimatedID = item.id
+        wantsLayer = true
+        guard let layer else { return }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        switch popStyle {
+        case .slime:
+            addKeyframe(to: layer, keyPath: "transform.scale",
+                        values: [0.10, 1.42, 0.78, 1.20, 0.92, 1.05, 1.0],
+                        keyTimes: [0, 0.26, 0.45, 0.62, 0.78, 0.90, 1.0], duration: 0.78)
+            addKeyframe(to: layer, keyPath: "transform.translation.y",
+                        values: [20, -7, 4, -3, 1, 0, 0],
+                        keyTimes: [0, 0.26, 0.45, 0.62, 0.78, 0.90, 1.0], duration: 0.78)
+            addKeyframe(to: layer, keyPath: "opacity",
+                        values: [0, 1, 1, 1, 1, 1, 1],
+                        keyTimes: [0, 0.26, 0.45, 0.62, 0.78, 0.90, 1.0], duration: 0.78)
+        case .squeeze:
+            addKeyframe(to: layer, keyPath: "transform.scale.y",
+                        values: [0.72, 1.06, 1.0], keyTimes: [0, 0.55, 1.0], duration: 0.50)
+            addKeyframe(to: layer, keyPath: "transform.scale.x",
+                        values: [1.12, 0.97, 1.0], keyTimes: [0, 0.55, 1.0], duration: 0.50)
+            addKeyframe(to: layer, keyPath: "opacity",
+                        values: [0, 1, 1], keyTimes: [0, 0.4, 1.0], duration: 0.50)
+        case .unroll:
+            addKeyframe(to: layer, keyPath: "transform.translation.y",
+                        values: [-20, 0], keyTimes: [0, 1.0], duration: 0.50)
+            addKeyframe(to: layer, keyPath: "transform.scale.y",
+                        values: [0.86, 1.0], keyTimes: [0, 1.0], duration: 0.50)
+            addKeyframe(to: layer, keyPath: "opacity",
+                        values: [0, 1], keyTimes: [0, 1.0], duration: 0.50)
+        case .ink:
+            addKeyframe(to: layer, keyPath: "transform.scale",
+                        values: [0.86, 1.0], keyTimes: [0, 1.0], duration: 0.55)
+            addKeyframe(to: layer, keyPath: "opacity",
+                        values: [0, 1], keyTimes: [0, 1.0], duration: 0.55)
+        case .snap:
+            addKeyframe(to: layer, keyPath: "transform.scale",
+                        values: [0.88, 1.04, 1.0], keyTimes: [0, 0.65, 1.0], duration: 0.34)
+            addKeyframe(to: layer, keyPath: "transform.translation.y",
+                        values: [-10, 1, 0], keyTimes: [0, 0.65, 1.0], duration: 0.34)
+            addKeyframe(to: layer, keyPath: "opacity",
+                        values: [0, 1, 1], keyTimes: [0, 0.4, 1.0], duration: 0.34)
+        }
+        CATransaction.commit()
+    }
+
+    private func addKeyframe(to layer: CALayer, keyPath: String, values: [CGFloat], keyTimes: [NSNumber], duration: Double) {
+        let anim = CAKeyframeAnimation(keyPath: keyPath)
+        anim.values = values.map { NSNumber(value: Double($0)) }
+        anim.keyTimes = keyTimes
+        anim.duration = duration
+        anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        anim.fillMode = .backwards
+        layer.add(anim, forKey: "pop.\(keyPath)")
     }
 
     // MARK: - 鼠标

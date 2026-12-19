@@ -88,6 +88,7 @@ struct SettingsView: View {
 
     // 刘海暂存架新增设置
     @AppStorage("notchShelfAutoCollapseEnabled") private var notchShelfAutoCollapseEnabled = true
+    @AppStorage("notchShelfAnimation") private var notchShelfAnimation = NotchShelfAnimationStyle.slime.rawValue
     @AppStorage("notchShelfCollapseDelay") private var notchShelfCollapseDelay = 0.6
 
     // 全软件自适应玻璃开关
@@ -104,7 +105,8 @@ struct SettingsView: View {
     @State private var extensionStatus = FinderExtensionStatus.current()
     @State private var hasScreenRecording = AdaptiveGlassSetting.hasScreenRecordingPermission
     @State private var adaptiveActive = AdaptiveGlassSetting.isActive
-    @State private var toneDark = false
+    /// 当前系统 / 应用主题是否为深色；设置窗取反色：浅色模式黑底白字，深色模式白底黑字
+    @State private var systemDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
 
     /// 无边框窗没有交通灯，标题和关闭自己画
     private var settingsHeader: some View {
@@ -132,23 +134,12 @@ struct SettingsView: View {
         GlassPresetLibrary.preset(id: glassPresetID)
     }
 
-    private var systemIsDark: Bool {
-        NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-    }
-
-    private var effectiveDark: Bool {
-        adaptiveActive ? toneDark : systemIsDark
-    }
+    /// 设置窗固定使用「反色」：浅色模式黑底白字（深色控件），深色模式白底黑字（浅色控件）
+    private var settingsUsesDark: Bool { !systemDark }
 
     var body: some View {
         ZStack {
-            if adaptiveActive {
-                AdaptiveGlassSurface(mode: .realBackdrop, cornerRadius: 16) { dark in
-                    if toneDark != dark { toneDark = dark }
-                }
-            } else {
-                GlassBackdrop(cornerRadius: 16, preset: currentGlassPreset)
-            }
+            (settingsUsesDark ? Color.black : Color.white)
 
             VStack(spacing: 0) {
                 settingsHeader
@@ -162,12 +153,21 @@ struct SettingsView: View {
                 }
             }
         }
-        .environment(\.colorScheme, effectiveDark ? .dark : .light)
+        .environment(\.colorScheme, settingsUsesDark ? .dark : .light)
+        .background(SettingsInvertedAppearanceSync(settingsUsesDark: settingsUsesDark) {
+            refreshSystemDark()
+        })
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(AppTheme.windowOutline, lineWidth: 1)
+                .allowsHitTesting(false)
+        )
         .frame(minWidth: 640, minHeight: 460)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .disableFocusEffects()
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshAdaptiveState()
+            refreshSystemDark()
         }
         .onReceive(NotificationCenter.default.publisher(for: .oneBoxSettingsChanged)) { _ in
             refreshAdaptiveState()
@@ -209,6 +209,7 @@ struct SettingsView: View {
         .onAppear {
             extensionStatus = FinderExtensionStatus.current()
             refreshAdaptiveState()
+            refreshSystemDark()
         }
         .alert("清空全部记录？", isPresented: $confirmClear) {
             Button("取消", role: .cancel) {}
@@ -224,9 +225,19 @@ struct SettingsView: View {
         }
     }
 
+    private var currentAnimationSummary: String {
+        let style = NotchShelfAnimationStyle(rawValue: notchShelfAnimation) ?? .slime
+        return style.summary + " 改完下次展开生效。"
+    }
+
     private func refreshAdaptiveState() {
         hasScreenRecording = AdaptiveGlassSetting.hasScreenRecordingPermission
         adaptiveActive = AdaptiveGlassSetting.isActive
+    }
+
+    private func refreshSystemDark() {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        if systemDark != dark { systemDark = dark }
     }
 
     // MARK: - 侧边栏
@@ -326,7 +337,10 @@ struct SettingsView: View {
                         Text(theme.title).tag(theme.rawValue)
                     }
                 }
-                .onChange(of: appearanceTheme) { _ in AppearanceRuntime.apply() }
+                .onChange(of: appearanceTheme) { _ in
+                    AppearanceRuntime.apply()
+                    refreshSystemDark()
+                }
 
                 Picker("减弱透明", selection: $reduceTransparency) {
                     ForEach(AppearanceRuntime.ReduceTransparency.allCases) { mode in
@@ -538,6 +552,15 @@ struct SettingsView: View {
             Section("刘海暂存架") {
                 Toggle("启用刘海暂存架", isOn: $notchShelfEnabled)
                 Text("把文件、图片、文字或链接拖到屏幕顶部的刘海上即可暂存，切换到别的应用后再从暂存架拖出来。\n点击刘海可手动展开；按 Esc、鼠标移开或点击外面都能收起。外部原文件只记路径，不复制也不删除。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Picker("展开 / 收起动效", selection: $notchShelfAnimation) {
+                    ForEach(NotchShelfAnimationStyle.allCases) { style in
+                        Text(style.displayName).tag(style.rawValue)
+                    }
+                }
+                Text(currentAnimationSummary)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -761,5 +784,92 @@ private struct ShelfCapacityView: View {
         let mb = kb / 1024
         if mb < 1024 { return String(format: "%.1f MB", mb) }
         return String(format: "%.2f GB", mb / 1024)
+    }
+}
+
+/// 把设置窗口的 NSAppearance 设成与主题相反的一套（保证 AppKit 控件、AColor 都一起反色），
+/// 并监听系统外观切换、窗口重新出现时回调刷新。
+private struct SettingsInvertedAppearanceSync: NSViewRepresentable {
+    let settingsUsesDark: Bool
+    let onSystemAppearanceChanged: () -> Void
+
+    func makeNSView(context: Context) -> SyncView {
+        let view = SyncView()
+        view.onSystemAppearanceChanged = onSystemAppearanceChanged
+        return view
+    }
+
+    func updateNSView(_ nsView: SyncView, context: Context) {
+        nsView.onSystemAppearanceChanged = onSystemAppearanceChanged
+        nsView.applyInvertedAppearance(settingsUsesDark: settingsUsesDark)
+    }
+
+    final class SyncView: NSView {
+        var onSystemAppearanceChanged: (() -> Void)?
+        private var distributedToken: NSObjectProtocol?
+        private var activeToken: NSObjectProtocol?
+        private var appliedDark: Bool?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil {
+                removeObservers()
+                return
+            }
+            installObserversIfNeeded()
+            applyInvertedAppearance(settingsUsesDark: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua)
+        }
+
+        private func installObserversIfNeeded() {
+            guard distributedToken == nil else { return }
+            distributedToken = DistributedNotificationCenter.default().addObserver(
+                forName: NSNotification.Name("AppleInterfaceThemeChangedNotification"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.onSystemAppearanceChanged?()
+                }
+            }
+            activeToken = NotificationCenter.default.addObserver(
+                forName: NSApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.onSystemAppearanceChanged?()
+                }
+            }
+        }
+
+        private func removeObservers() {
+            if let token = distributedToken {
+                DistributedNotificationCenter.default().removeObserver(token)
+                distributedToken = nil
+            }
+            if let token = activeToken {
+                NotificationCenter.default.removeObserver(token)
+                activeToken = nil
+            }
+        }
+
+        func applyInvertedAppearance(settingsUsesDark: Bool) {
+            guard let window else { return }
+            if appliedDark == settingsUsesDark, window.appearance?.name == (settingsUsesDark ? .darkAqua : .aqua) {
+                return
+            }
+            appliedDark = settingsUsesDark
+            window.appearance = NSAppearance(named: settingsUsesDark ? .darkAqua : .aqua)
+            window.invalidateShadow()
+        }
+
+        deinit {
+            if let token = distributedToken {
+                DistributedNotificationCenter.default().removeObserver(token)
+            }
+            if let token = activeToken {
+                NotificationCenter.default.removeObserver(token)
+            }
+        }
     }
 }

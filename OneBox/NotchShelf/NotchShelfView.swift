@@ -41,9 +41,8 @@ struct NotchShelfView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
-                if controller.isExpanded {
-                    expandedBody(size: geo.size)
-                        .transition(.opacity)
+                if controller.isExpanded || controller.isAnimating {
+                    animatedBody(size: geo.size)
                 } else {
                     BottomRoundedRectangle(radius: 8)
                         .fill(Color.black)
@@ -55,31 +54,115 @@ struct NotchShelfView: View {
         .ignoresSafeArea()
     }
 
-    // MARK: - 展开
+    // MARK: - 展开（由控制器按动效逐帧驱动）
 
-    private func expandedBody(size: CGSize) -> some View {
-        let notchH = controller.notchHeight
-        return ZStack(alignment: .top) {
-            BottomRoundedRectangle(radius: 22)
+    private func animatedBody(size: CGSize) -> some View {
+        let s = controller.anim
+        let contentW = controller.expandedContentWidth
+        let contentH = controller.expandedContentHeight
+        let bodyW = max(1, s.bodyWidth)
+        let bodyH = max(1, s.bodyHeight)
+
+        let panel = ZStack(alignment: .top) {
+            BottomRoundedRectangle(radius: s.cornerRadius)
                 .fill(Color.black)
 
-            VStack(spacing: 8) {
-                Color.clear.frame(height: notchH)
-                header
-                if store.items.isEmpty {
-                    emptyHint
-                } else {
-                    itemGrid
-                }
-                footer
+            shelfContent(contentW: contentW, contentH: contentH)
+                .frame(width: contentW, height: contentH, alignment: .top)
+                .scaleEffect(x: s.contentScaleX, y: s.contentScaleY, anchor: .top)
+                .offset(y: s.contentOffsetY)
+                .opacity(s.contentAlpha)
+                .frame(width: bodyW, height: bodyH, alignment: .top)
+
+            // 高光扫过
+            if s.glossOpacity > 0.001 {
+                LinearGradient(
+                    colors: [
+                        Color.clear,
+                        Color.white.opacity(0.24),
+                        Color.white.opacity(0.34),
+                        Color.white.opacity(0.24),
+                        Color.clear
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(width: contentW, height: 150)
+                .offset(y: s.glossCenterY - 75)
+                .frame(width: bodyW, height: bodyH, alignment: .top)
+                .opacity(s.glossOpacity)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
+
+            // 卷轴卷边
+            if s.rollOpacity > 0.001 {
+                RoundedRectangle(cornerRadius: 6.5)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.55),
+                                Color.white.opacity(0.14),
+                                Color.white.opacity(0.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: max(0, bodyW - 22), height: 13)
+                    .offset(y: max(0, bodyH - 13))
+                    .opacity(s.rollOpacity)
+            }
+
+            // 卡扣亮线
+            if s.flashOpacity > 0.001 {
+                Capsule()
+                    .fill(Color.white.opacity(0.9))
+                    .frame(width: max(0, bodyW - 20), height: 2)
+                    .shadow(color: Color.white.opacity(0.6), radius: 5)
+                    .offset(y: max(0, bodyH - 3))
+                    .opacity(s.flashOpacity)
+            }
         }
-        .frame(width: size.width, height: size.height, alignment: .top)
+        .frame(width: bodyW, height: bodyH, alignment: .top)
+        .clipShape(BottomRoundedRectangle(radius: s.cornerRadius))
+        .modifier(InkRevealMask(radius: s.inkRadius))
         .onHover { inside in
             controller.shelfHoverChanged(inside)
         }
+
+        return ZStack(alignment: .top) {
+            panel
+            // 史莱姆的垂坠小液团 / 飞溅液滴（画在面板下方透明余量里）
+            Canvas { context, _ in
+                for d in s.drips {
+                    let rect = CGRect(x: d.x - d.radius, y: d.y - d.radius, width: d.radius * 2, height: d.radius * 2)
+                    context.fill(Path(ellipseIn: rect), with: .color(.black))
+                }
+                for p in s.splashes where p.radius > 0.5 {
+                    let rect = CGRect(x: p.x - p.radius, y: p.y - p.radius, width: p.radius * 2, height: p.radius * 2)
+                    context.fill(Path(ellipseIn: rect), with: .color(.black))
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .allowsHitTesting(false)
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+    }
+
+    private func shelfContent(contentW: CGFloat, contentH: CGFloat) -> some View {
+        let notchH = controller.notchHeight
+        return VStack(spacing: 8) {
+            Color.clear.frame(height: notchH)
+            header
+            if store.items.isEmpty {
+                emptyHint
+            } else {
+                itemGrid
+            }
+            footer
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
+        .frame(width: contentW, height: contentH, alignment: .top)
     }
 
     private var header: some View {
@@ -131,6 +214,7 @@ struct NotchShelfView: View {
                         title: item.title,
                         isSelected: controller.selectedIDs.contains(item.id),
                         toneDark: toneDark,
+                        animationStyle: controller.animationStyleSetting,
                         controller: controller
                     )
                     .frame(width: 60, height: 80)
@@ -171,5 +255,22 @@ struct NotchShelfView: View {
         }
         .frame(height: 22)
         .padding(.horizontal, 2)
+    }
+}
+
+/// 墨滴扩散：圆形遮罩从面板顶部中心向外扩散
+private struct InkRevealMask: ViewModifier {
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        if radius > 0 {
+            content.mask(alignment: .top) {
+                Circle()
+                    .frame(width: radius * 2, height: radius * 2)
+                    .offset(y: -radius)
+            }
+        } else {
+            content
+        }
     }
 }
