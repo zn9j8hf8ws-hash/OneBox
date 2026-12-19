@@ -795,9 +795,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showSettings() {
         if settingsWindowController == nil {
-            settingsWindowController = SettingsWindowController { [weak self] in
-                self?.clearAllHistory()
-            }
+            settingsWindowController = SettingsWindowController(
+                onClearAll: { [weak self] in
+                    self?.clearAllHistory()
+                },
+                shelfStore: notchShelfController?.store
+            )
         }
         settingsWindowController?.show()
     }

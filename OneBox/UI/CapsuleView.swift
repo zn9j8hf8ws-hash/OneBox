@@ -3,6 +3,8 @@ import SwiftUI
 struct CapsuleView: View {
     let payload: CapsulePayload
     @AppStorage("accentColor") private var accentColor = AccentTheme.blue.rawValue
+    @State private var adaptiveActive = AdaptiveGlassSetting.isActive
+    @State private var toneDark = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -38,10 +40,18 @@ struct CapsuleView: View {
         .frame(width: 288, height: 52)
         .background(
             ZStack {
-                GlassBackground(material: .hudWindow, emphasized: true)
-                AppTheme.chipFillStrong
+                if adaptiveActive {
+                    AdaptiveGlassSurface(mode: .realBackdrop, cornerRadius: 24) { dark in
+                        if toneDark != dark { toneDark = dark }
+                    }
+                } else {
+                    GlassBackground(material: .hudWindow, emphasized: true)
+                    AppTheme.chipFillStrong
+                }
             }
         )
+        .environment(\.colorScheme, effectiveDark ? .dark : .light)
+        .onAppear { adaptiveActive = AdaptiveGlassSetting.isActive }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -52,5 +62,13 @@ struct CapsuleView: View {
 
     private var accent: Color {
         AccentTheme.color(for: accentColor)
+    }
+
+    private var systemIsDark: Bool {
+        NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+
+    private var effectiveDark: Bool {
+        adaptiveActive ? toneDark : systemIsDark
     }
 }

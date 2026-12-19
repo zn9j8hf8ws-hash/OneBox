@@ -1,34 +1,201 @@
 import AppKit
 import SwiftUI
 
-/// 卡片上的鼠标区域：不拖动就当作点击（打开 / ⌘点击多选），拖动就发起原生拖出会话。
-struct NotchShelfCardMouseArea: NSViewRepresentable {
-    let itemID: UUID
+/// 暂存架里的图标格子：整格是一个原生 NSView，自己画图标 / 文件名 / 来源 App 角标，
+/// 自己处理点击 / 右键菜单 / 拖动拖出，不走 SwiftUI 手势，避免拖拽被上层视图吃掉。
+struct NotchIconCell: NSViewRepresentable {
+    let item: NotchShelfItem
+    let image: NSImage
+    let badgeImage: NSImage?
+    let title: String
+    let isSelected: Bool
+    let toneDark: Bool
     let controller: NotchShelfController
 
-    func makeNSView(context: Context) -> NotchCardDragView {
-        let view = NotchCardDragView()
-        view.itemID = itemID
-        view.controller = controller
+    func makeNSView(context: Context) -> NotchIconCellView {
+        let view = NotchIconCellView()
+        view.configure(
+            item: item,
+            image: image,
+            badgeImage: badgeImage,
+            title: title,
+            isSelected: isSelected,
+            toneDark: toneDark,
+            controller: controller
+        )
         return view
     }
 
-    func updateNSView(_ nsView: NotchCardDragView, context: Context) {
-        nsView.itemID = itemID
-        nsView.controller = controller
+    func updateNSView(_ nsView: NotchIconCellView, context: Context) {
+        nsView.configure(
+            item: item,
+            image: image,
+            badgeImage: badgeImage,
+            title: title,
+            isSelected: isSelected,
+            toneDark: toneDark,
+            controller: controller
+        )
     }
 }
 
-final class NotchCardDragView: NSView, NSDraggingSource {
-    weak var controller: NotchShelfController?
-    var itemID: UUID?
+final class NotchIconCellView: NSView, NSDraggingSource {
+    private var item: NotchShelfItem?
+    private var iconImage: NSImage?
+    private var badgeImage: NSImage?
+    private var titleText: String = ""
+    private var isSelectedCell = false
+    private var toneDark = true
+    private weak var controller: NotchShelfController?
 
+    private var hovered = false
+    private var tracking: NSTrackingArea?
     private var downPoint: NSPoint?
     private var dragStarted = false
+
+    /// 格子 60×80：上面 52 高的图标位，下面一行小文件名
+    private let iconSide: CGFloat = 52
+    private let titleHeight: CGFloat = 18
+
+    func configure(
+        item: NotchShelfItem,
+        image: NSImage,
+        badgeImage: NSImage?,
+        title: String,
+        isSelected: Bool,
+        toneDark: Bool,
+        controller: NotchShelfController
+    ) {
+        let needsRedraw = self.item?.id != item.id
+            || self.isSelectedCell != isSelected
+            || self.toneDark != toneDark
+            || self.badgeImage !== badgeImage
+            || self.titleText != title
+            || self.iconImage !== image
+        self.item = item
+        self.iconImage = image
+        self.badgeImage = badgeImage
+        self.titleText = title
+        self.isSelectedCell = isSelected
+        self.toneDark = toneDark
+        self.controller = controller
+        self.toolTip = item.title
+        if needsRedraw { needsDisplay = true }
+    }
 
     override var acceptsFirstResponder: Bool { false }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        hovered = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovered = false
+        needsDisplay = true
+    }
+
+    // MARK: - 绘制
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let iconX = (bounds.width - iconSide) / 2
+        let iconRect = NSRect(x: iconX, y: 2, width: iconSide, height: iconSide)
+        let path = CGPath(roundedRect: iconRect, cornerWidth: 13, cornerHeight: 13, transform: nil)
+
+        let ink = toneDark ? NSColor.white : BackdropTone.inkDark
+
+        // 底板
+        if isSelectedCell {
+            context.addPath(path)
+            context.setFillColor(ink.withAlphaComponent(toneDark ? 0.22 : 0.14).cgColor)
+            context.fillPath()
+            context.addPath(path)
+            context.setStrokeColor(ink.withAlphaComponent(toneDark ? 0.7 : 0.5).cgColor)
+            context.setLineWidth(1.2)
+            context.strokePath()
+        } else if hovered {
+            context.addPath(path)
+            context.setFillColor(ink.withAlphaComponent(toneDark ? 0.10 : 0.08).cgColor)
+            context.fillPath()
+        }
+
+        // 图标
+        if let iconImage {
+            let target = iconRect.insetBy(dx: 8, dy: 8)
+            let size = iconImage.size
+            if size.width > 0, size.height > 0 {
+                let scale = min(target.width / size.width, target.height / size.height)
+                let drawSize = NSSize(width: size.width * scale, height: size.height * scale)
+                let drawRect = NSRect(
+                    x: target.midX - drawSize.width / 2,
+                    y: target.midY - drawSize.height / 2,
+                    width: drawSize.width,
+                    height: drawSize.height
+                )
+                iconImage.draw(
+                    in: drawRect,
+                    from: .zero,
+                    operation: .sourceOver,
+                    fraction: item?.unavailable == true ? 0.35 : 1.0,
+                    respectFlipped: true,
+                    hints: [.interpolation: NSImageInterpolation.high]
+                )
+            }
+        }
+
+        // 来源 App 小图标（右下角）
+        if let badgeImage {
+            let badgeSide: CGFloat = 16
+            let badgeRect = NSRect(
+                x: iconRect.maxX - badgeSide - 2,
+                y: iconRect.maxY - badgeSide - 2,
+                width: badgeSide,
+                height: badgeSide
+            )
+            // 小圆底：浅底时用浅色衬托，避免深色徽章糊在深底上
+            let disc = NSRect(x: badgeRect.minX - 1.5, y: badgeRect.minY - 1.5, width: badgeSide + 3, height: badgeSide + 3)
+            context.setFillColor((toneDark ? NSColor.black : NSColor.white).withAlphaComponent(0.65).cgColor)
+            context.fillEllipse(in: disc)
+            badgeImage.draw(
+                in: badgeRect,
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1.0,
+                respectFlipped: true,
+                hints: [.interpolation: NSImageInterpolation.high]
+            )
+        }
+
+        // 文件名（常显一行）
+        let titleRect = NSRect(x: 2, y: bounds.height - titleHeight - 1, width: bounds.width - 4, height: titleHeight)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 10, weight: .regular),
+            .foregroundColor: ink.withAlphaComponent(toneDark ? 0.88 : 0.85),
+            .paragraphStyle: paragraph
+        ]
+        (titleText as NSString).draw(in: titleRect, withAttributes: attrs)
+    }
+
+    // MARK: - 鼠标
 
     override func mouseDown(with event: NSEvent) {
         downPoint = event.locationInWindow
@@ -36,10 +203,10 @@ final class NotchCardDragView: NSView, NSDraggingSource {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard !dragStarted, let down = downPoint, let controller, let itemID else { return }
+        guard !dragStarted, let down = downPoint, let controller, let item else { return }
         let now = event.locationInWindow
         guard hypot(now.x - down.x, now.y - down.y) >= 4 else { return }
-        guard let draggingItems = controller.makeDraggingItems(for: itemID, anchorView: self),
+        guard let draggingItems = controller.makeDraggingItems(for: item.id, anchorView: self),
               !draggingItems.isEmpty else { return }
         dragStarted = true
         controller.dragOutDidBegin(itemCount: draggingItems.count)
@@ -52,9 +219,46 @@ final class NotchCardDragView: NSView, NSDraggingSource {
             downPoint = nil
             dragStarted = false
         }
-        guard let down = downPoint, !dragStarted else { return }
+        guard let down = downPoint, !dragStarted, let item else { return }
         guard hypot(event.locationInWindow.x - down.x, event.locationInWindow.y - down.y) < 4 else { return }
-        controller?.handleCardClick(itemID: itemID, command: event.modifierFlags.contains(.command))
+        if event.clickCount >= 2 {
+            controller?.openItem(item)
+        } else {
+            controller?.handleIconClick(itemID: item.id, command: event.modifierFlags.contains(.command))
+        }
+    }
+
+    // MARK: - 右键菜单
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard item != nil else { return nil }
+        let menu = NSMenu()
+        let preview = NSMenuItem(title: "预览", action: #selector(menuPreview), keyEquivalent: "")
+        preview.target = self
+        menu.addItem(preview)
+        let open = NSMenuItem(title: "打开", action: #selector(menuOpen), keyEquivalent: "")
+        open.target = self
+        menu.addItem(open)
+        menu.addItem(.separator())
+        let remove = NSMenuItem(title: "移除", action: #selector(menuRemove), keyEquivalent: "")
+        remove.target = self
+        menu.addItem(remove)
+        return menu
+    }
+
+    @objc private func menuPreview() {
+        guard let item else { return }
+        controller?.preview(itemID: item.id)
+    }
+
+    @objc private func menuOpen() {
+        guard let item else { return }
+        controller?.openItem(item)
+    }
+
+    @objc private func menuRemove() {
+        guard let item else { return }
+        controller?.removeItem(item.id)
     }
 
     // MARK: - NSDraggingSource：只允许复制
@@ -107,14 +311,12 @@ enum NotchDragPayload {
         case .image:
             guard let url = store.storedURL(for: item) else { return nil }
             appendFile(path: url.path, to: pb)
-            if let data = try? Data(contentsOf: url) {
-                if let rep = NSBitmapImageRep(data: data) {
-                    if let png = rep.representation(using: .png, properties: [:]) {
-                        pb.setData(png, forType: .png)
-                    }
-                    if let tiff = rep.representation(using: .tiff, properties: [:]) {
-                        pb.setData(tiff, forType: .tiff)
-                    }
+            if let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data) {
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    pb.setData(png, forType: .png)
+                }
+                if let tiff = rep.representation(using: .tiff, properties: [:]) {
+                    pb.setData(tiff, forType: .tiff)
                 }
             }
 
@@ -160,5 +362,54 @@ enum NotchDragPayload {
             }
         }
         return NSImage(size: NSSize(width: 40, height: 40))
+    }
+}
+
+/// 给图标格子准备显示的图片。
+enum NotchShelfIcons {
+    private static var badgeCache: [String: NSImage] = [:]
+    private static var badgeMissing: Set<String> = []
+
+    @MainActor
+    static func image(for item: NotchShelfItem, store: NotchShelfStore, dark: Bool) -> NSImage {
+        switch item.kind {
+        case .file:
+            if let path = store.filePath(for: item), FileManager.default.fileExists(atPath: path) {
+                return NSWorkspace.shared.icon(forFile: path)
+            }
+            return symbol("doc.fill", dark: dark)
+        case .image:
+            if let url = store.storedURL(for: item), let image = NSImage(contentsOf: url), image.size.width > 0 {
+                return image
+            }
+            return symbol("photo", dark: dark)
+        case .text:
+            return symbol("doc.text.fill", dark: dark)
+        case .link:
+            return symbol("link.circle.fill", dark: dark)
+        }
+    }
+
+    /// 来源 App 的小图标（按 bundleID 查一次缓存）
+    @MainActor
+    static func sourceAppBadge(bundleID: String?) -> NSImage? {
+        guard let bundleID, !bundleID.isEmpty else { return nil }
+        if let cached = badgeCache[bundleID] { return cached }
+        if badgeMissing.contains(bundleID) { return nil }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            badgeMissing.insert(bundleID)
+            return nil
+        }
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        badgeCache[bundleID] = icon
+        return icon
+    }
+
+    /// 符号图标：深底用白色、浅底用深墨色
+    private static func symbol(_ name: String, dark: Bool) -> NSImage {
+        let base = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        let config = NSImage.SymbolConfiguration(pointSize: 30, weight: .medium)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [AdaptiveInk.symbol(dark)]))
+        return base?.withSymbolConfiguration(config) ?? NSImage(size: NSSize(width: 34, height: 34))
     }
 }

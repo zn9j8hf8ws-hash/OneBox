@@ -26,6 +26,9 @@ struct NotchShelfItem: Codable, Identifiable, Equatable {
     var urlString: String?
     /// 外部原文件当前不可访问
     var unavailable: Bool = false
+    /// 拖入时来源 App（用于角标，旧数据没有这两个字段）
+    var sourceAppBundleID: String?
+    var sourceAppName: String?
 }
 
 enum NotchShelfError: LocalizedError {

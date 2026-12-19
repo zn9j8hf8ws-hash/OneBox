@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 
 final class SettingsWindowController: NSWindowController {
-    init(onClearAll: @escaping () -> Void) {
+    init(onClearAll: @escaping () -> Void, shelfStore: NotchShelfStore?) {
         let window = KeyableWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 430, height: 620),
+            contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
             styleMask: [.borderless, .resizable],
             backing: .buffered,
             defer: false
@@ -14,11 +14,15 @@ final class SettingsWindowController: NSWindowController {
         window.backgroundColor = .clear
         window.hasShadow = true
         window.isMovableByWindowBackground = true
-        window.minSize = NSSize(width: 430, height: 480)
+        window.minSize = NSSize(width: 640, height: 460)
         window.center()
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(
-            rootView: SettingsView(onClearAll: onClearAll) { [weak window] in window?.orderOut(nil) }
+            rootView: SettingsView(
+                onClearAll: onClearAll,
+                onClose: { [weak window] in window?.orderOut(nil) },
+                shelfStore: shelfStore
+            )
         )
         window.orderOut(nil)
         super.init(window: window)

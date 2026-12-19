@@ -1,10 +1,55 @@
 import AppKit
 import SwiftUI
 
+/// 设置窗口的左侧分页
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general
+    case appearance
+    case clipboard
+    case snippets
+    case downloads
+    case notchShelf
+    case finder
+    case dataPermissions
+    case about
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "常规"
+        case .appearance: return "外观"
+        case .clipboard: return "剪贴板"
+        case .snippets: return "常用语"
+        case .downloads: return "下载"
+        case .notchShelf: return "刘海暂存架"
+        case .finder: return "访达右键扩展"
+        case .dataPermissions: return "数据与权限"
+        case .about: return "关于"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .general: return "gearshape"
+        case .appearance: return "paintbrush"
+        case .clipboard: return "doc.on.clipboard"
+        case .snippets: return "text.bubble"
+        case .downloads: return "arrow.down.circle"
+        case .notchShelf: return "tray.and.arrow.down"
+        case .finder: return "folder"
+        case .dataPermissions: return "lock.shield"
+        case .about: return "info.circle"
+        }
+    }
+}
+
 struct SettingsView: View {
     let onClearAll: () -> Void
-    var onClose: () -> Void = {}
+    let onClose: () -> Void
+    let shelfStore: NotchShelfStore?
 
+    // 现有设置项（键名保持不变）
     @AppStorage("retentionDays") private var retentionDays = 1
     @AppStorage("clipboardMonitorEnabled") private var clipboardMonitorEnabled = true
     @AppStorage("capsuleEnabled") private var capsuleEnabled = true
@@ -39,13 +84,27 @@ struct SettingsView: View {
     @AppStorage("marqueeSelectionEnabled") private var marqueeSelectionEnabled = true
     @AppStorage("dragSuccessAnimation") private var dragSuccessAnimation = true
     @AppStorage("releaseThumbnailWhenIdle") private var releaseThumbnailWhenIdle = true
+
+    // 刘海暂存架新增设置
+    @AppStorage("notchShelfToneMode") private var notchShelfToneMode = "auto"
+    @AppStorage("notchShelfAutoCollapseEnabled") private var notchShelfAutoCollapseEnabled = true
+    @AppStorage("notchShelfCollapseDelay") private var notchShelfCollapseDelay = 0.6
+
+    // 全软件自适应玻璃开关
+    @AppStorage(AdaptiveGlassSetting.defaultsKey) private var adaptiveGlassEnabled = false
+
+    @State private var page: SettingsPage = .general
     @State private var launchAtLogin = LaunchAtLoginService.isEnabled
     @State private var confirmClear = false
+    @State private var confirmClearShelf = false
     @State private var mainHotKeyDisplay = HotKeySpec.main.display
     @State private var sequentialHotKeyDisplay = HotKeySpec.sequential.display
     @State private var snippetsHotKeyDisplay = HotKeySpec.snippets.display
     @State private var menuPreferences = FinderMenuPreferences.load()
     @State private var extensionStatus = FinderExtensionStatus.current()
+    @State private var hasScreenRecording = AdaptiveGlassSetting.hasScreenRecordingPermission
+    @State private var adaptiveActive = AdaptiveGlassSetting.isActive
+    @State private var toneDark = false
 
     /// 无边框窗没有交通灯，标题和关闭自己画
     private var settingsHeader: some View {
@@ -73,15 +132,167 @@ struct SettingsView: View {
         GlassPresetLibrary.preset(id: glassPresetID)
     }
 
+    private var systemIsDark: Bool {
+        NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+
+    private var effectiveDark: Bool {
+        adaptiveActive ? toneDark : systemIsDark
+    }
+
     var body: some View {
         ZStack {
-            GlassBackdrop(cornerRadius: 16, preset: currentGlassPreset)
+            if adaptiveActive {
+                AdaptiveGlassSurface(mode: .realBackdrop, cornerRadius: 16) { dark in
+                    if toneDark != dark { toneDark = dark }
+                }
+            } else {
+                GlassBackdrop(cornerRadius: 16, preset: currentGlassPreset)
+            }
 
             VStack(spacing: 0) {
                 settingsHeader
+                HStack(spacing: 0) {
+                    sidebar
+                    Rectangle()
+                        .fill(AppTheme.hairlineSoft)
+                        .frame(width: 1)
+                    pageContent
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .environment(\.colorScheme, effectiveDark ? .dark : .light)
+        .frame(minWidth: 640, minHeight: 460)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .disableFocusEffects()
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshAdaptiveState()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .oneBoxSettingsChanged)) { _ in
+            refreshAdaptiveState()
+        }
+        .onChange(of: retentionDays) { _ in notifySettingsChanged() }
+        .onChange(of: clipboardMonitorEnabled) { _ in notifySettingsChanged() }
+        .onChange(of: capsuleEnabled) { _ in notifySettingsChanged() }
+        .onChange(of: capsulePreview) { _ in notifySettingsChanged() }
+        .onChange(of: capsuleDuration) { _ in notifySettingsChanged() }
+        .onChange(of: glassPresetID) { _ in notifySettingsChanged() }
+        .onChange(of: showScrollTopButton) { _ in notifySettingsChanged() }
+        .onChange(of: showDockIcon) { _ in notifySettingsChanged() }
+        .onChange(of: hideMenuBarIcon) { _ in notifySettingsChanged() }
+        .onChange(of: silentStart) { _ in notifySettingsChanged() }
+        .onChange(of: edgeDocking) { _ in notifySettingsChanged() }
+        .onChange(of: sequentialMode) { _ in notifySettingsChanged() }
+        .onChange(of: deduplicate) { _ in notifySettingsChanged() }
+        .onChange(of: moveToTopAfterPaste) { _ in notifySettingsChanged() }
+        .onChange(of: accentColor) { _ in notifySettingsChanged() }
+        .onChange(of: notchShelfEnabled) { _ in notifySettingsChanged() }
+        .onChange(of: downloadMonitorEnabled) { _ in notifySettingsChanged() }
+        .onChange(of: downloadFolderPath) { _ in notifySettingsChanged() }
+        .onChange(of: downloadRetentionDays) { _ in notifySettingsChanged() }
+        .onChange(of: downloadRecursive) { _ in notifySettingsChanged() }
+        .onChange(of: downloadMoveAfterImport) { _ in notifySettingsChanged() }
+        .onChange(of: downloadMoveDestination) { _ in notifySettingsChanged() }
+        .onChange(of: autoFadeOnHover) { _ in notifySettingsChanged() }
+        .onChange(of: idleOpacity) { _ in notifySettingsChanged() }
+        .onChange(of: sortNewestFirst) { _ in notifySettingsChanged() }
+        .onChange(of: showCopyGroup) { _ in notifySettingsChanged() }
+        .onChange(of: showDownloadGroup) { _ in notifySettingsChanged() }
+        .onChange(of: windowAboveFullScreen) { _ in notifySettingsChanged() }
+        .onChange(of: marqueeSelectionEnabled) { _ in notifySettingsChanged() }
+        .onChange(of: dragSuccessAnimation) { _ in notifySettingsChanged() }
+        .onChange(of: releaseThumbnailWhenIdle) { _ in notifySettingsChanged() }
+        .onChange(of: menuPreferences) { value in
+            value.save()
+        }
+        .onAppear {
+            extensionStatus = FinderExtensionStatus.current()
+            refreshAdaptiveState()
+        }
+        .alert("清空全部记录？", isPresented: $confirmClear) {
+            Button("取消", role: .cancel) {}
+            Button("清空", role: .destructive) { onClearAll() }
+        } message: {
+            Text("这会删除 OneBox 中保存的全部剪贴板历史，无法撤销。")
+        }
+        .alert("清空暂存架？", isPresented: $confirmClearShelf) {
+            Button("取消", role: .cancel) {}
+            Button("清空", role: .destructive) { shelfStore?.clearAll() }
+        } message: {
+            Text("会移除暂存架上的所有项目，并删除 OneBox 自己暂存的图片副本；外部原文件不会动。")
+        }
+    }
 
-                Form {
-            Section("常规") {
+    private func refreshAdaptiveState() {
+        hasScreenRecording = AdaptiveGlassSetting.hasScreenRecordingPermission
+        adaptiveActive = AdaptiveGlassSetting.isActive
+    }
+
+    // MARK: - 侧边栏
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(SettingsPage.allCases) { item in
+                Button {
+                    page = item
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(width: 18)
+                        Text(item.title)
+                            .font(.system(size: 12.5, weight: page == item ? .semibold : .regular))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .foregroundStyle(page == item ? AppTheme.textStrong : AppTheme.textBody)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(page == item ? AppTheme.chipFillStrong : Color.clear)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(width: 162)
+    }
+
+    // MARK: - 右侧页面
+
+    @ViewBuilder
+    private var pageContent: some View {
+        switch page {
+        case .general: generalPage
+        case .appearance: appearancePage
+        case .clipboard: clipboardPage
+        case .snippets: snippetsPage
+        case .downloads: downloadsPage
+        case .notchShelf: notchShelfPage
+        case .finder: finderPage
+        case .dataPermissions: dataPermissionsPage
+        case .about: aboutPage
+        }
+    }
+
+    private func form<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Form {
+            content()
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .tint(AccentTheme(rawValue: accentColor)?.color ?? .accentColor)
+    }
+
+    // MARK: 常规
+
+    private var generalPage: some View {
+        form {
+            Section("通用") {
                 Toggle("在 Dock 中显示 OneBox", isOn: $showDockIcon)
                 Toggle("隐藏菜单栏图标", isOn: $hideMenuBarIcon)
                 Toggle("开机自启动", isOn: $launchAtLogin)
@@ -90,17 +301,8 @@ struct SettingsView: View {
                     }
                 Toggle("静默启动", isOn: $silentStart)
                 Toggle("贴边自动收纳", isOn: $edgeDocking)
-                Toggle("显示回到顶部按钮", isOn: $showScrollTopButton)
-                Picker("排序方式", selection: $sortNewestFirst) {
-                    Text("最新在前").tag(true)
-                    Text("最旧在前").tag(false)
-                }
-                Toggle("显示复制分组", isOn: $showCopyGroup)
-                Toggle("显示下载分组", isOn: $showDownloadGroup)
-                Toggle("窗口高于全屏应用", isOn: $windowAboveFullScreen)
-                Toggle("启用鼠标框选", isOn: $marqueeSelectionEnabled)
-                Toggle("拖拽成功弹性动画", isOn: $dragSuccessAnimation)
-                Toggle("后台闲置释放图片缓存", isOn: $releaseThumbnailWhenIdle)
+            }
+            Section("快捷键") {
                 HStack {
                     Text("显示 OneBox")
                     Spacer()
@@ -111,21 +313,111 @@ struct SettingsView: View {
                     }
                 }
             }
+        }
+    }
 
-            Section("刘海暂存架") {
-                Toggle("启用刘海暂存架", isOn: $notchShelfEnabled)
-                Text("把文件、图片、文字或链接拖到屏幕顶部的刘海上即可暂存，切换到别的应用后再从暂存架拖出来。\n点击刘海可手动展开；按 Esc、鼠标移开或点击外面都能收起。外部原文件只记路径，不复制也不删除。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Toggle("记录拖拽调试日志", isOn: $notchShelfDebugLog)
-                Button("导出调试日志…") {
-                    exportNotchDebugLog()
+    // MARK: 外观
+
+    private var appearancePage: some View {
+        form {
+            Section("外观") {
+                Picker("主题", selection: $appearanceTheme) {
+                    ForEach(AppearanceRuntime.Theme.allCases) { theme in
+                        Text(theme.title).tag(theme.rawValue)
+                    }
                 }
-                Text("调试日志只记录事件类型、坐标和数据类型名称，不记录内容正文与私人路径。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                .onChange(of: appearanceTheme) { _ in AppearanceRuntime.apply() }
+
+                Picker("减弱透明", selection: $reduceTransparency) {
+                    ForEach(AppearanceRuntime.ReduceTransparency.allCases) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
+                }
+                .onChange(of: reduceTransparency) { _ in AppearanceRuntime.apply() }
+
+                Picker("强调色", selection: $accentColor) {
+                    ForEach(AccentTheme.allCases) { theme in
+                        Text(theme.title).tag(theme.rawValue)
+                    }
+                }
+                Toggle("鼠标离开时降低透明度", isOn: $autoFadeOnHover)
+                if autoFadeOnHover {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("离开透明度")
+                            Spacer()
+                            Text("\(Int(idleOpacity * 100))%")
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: $idleOpacity, in: 0.25...0.95)
+                    }
+                }
             }
 
+            Section("玻璃预设") {
+                HStack(spacing: 6) {
+                    ForEach(GlassPresetLibrary.all) { preset in
+                        Button {
+                            glassPresetID = preset.id
+                        } label: {
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(preset.fill)
+                                    .frame(width: 10, height: 10)
+                                    .overlay(Circle().stroke(AppTheme.hairline, lineWidth: 0.5))
+                                Text(preset.name)
+                                    .font(.system(size: 11))
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(glassPresetID == preset.id ? AppTheme.chipFillStrong : Color.clear)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer(minLength: 0)
+                }
+                Text(currentGlassPreset.useCase)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Section("按真实背景调玻璃深浅") {
+                Toggle("按真实背景自动调玻璃深浅", isOn: $adaptiveGlassEnabled)
+                    .onChange(of: adaptiveGlassEnabled) { value in
+                        if value {
+                            _ = AdaptiveGlassSetting.requestPermissionIfNeeded()
+                        }
+                        refreshAdaptiveState()
+                        notifySettingsChanged()
+                    }
+                if adaptiveGlassEnabled && !hasScreenRecording {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("需要「屏幕录制」权限；未授权时先继续使用上面的预设玻璃。")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("去授权") {
+                            AdaptiveGlassSetting.openScreenRecordingSettings()
+                        }
+                    }
+                } else {
+                    Text("作用于刘海暂存架、复制提示胶囊、常用语窗口和设置窗口，按窗口背后画面自动切换深底白字 / 浅底黑字。截图只在内存里做模糊底色，不存盘、不外传。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    // MARK: 剪贴板
+
+    private var clipboardPage: some View {
+        form {
             Section("剪贴板") {
                 Toggle("启用剪贴监听", isOn: $clipboardMonitorEnabled)
                 Picker("保存时长", selection: $retentionDays) {
@@ -154,6 +446,28 @@ struct SettingsView: View {
                 }
                 Toggle("重复内容合并", isOn: $deduplicate)
                 Toggle("粘贴后置顶第一条", isOn: $moveToTopAfterPaste)
+            }
+            Section("窗口与列表") {
+                Picker("排序方式", selection: $sortNewestFirst) {
+                    Text("最新在前").tag(true)
+                    Text("最旧在前").tag(false)
+                }
+                Toggle("显示复制分组", isOn: $showCopyGroup)
+                Toggle("显示下载分组", isOn: $showDownloadGroup)
+                Toggle("窗口高于全屏应用", isOn: $windowAboveFullScreen)
+                Toggle("启用鼠标框选", isOn: $marqueeSelectionEnabled)
+                Toggle("拖拽成功弹性动画", isOn: $dragSuccessAnimation)
+                Toggle("后台闲置释放图片缓存", isOn: $releaseThumbnailWhenIdle)
+                Toggle("显示回到顶部按钮", isOn: $showScrollTopButton)
+            }
+        }
+    }
+
+    // MARK: 常用语
+
+    private var snippetsPage: some View {
+        form {
+            Section("常用语") {
                 HStack {
                     Text("常用语快捷键")
                     Spacer()
@@ -163,51 +477,17 @@ struct SettingsView: View {
                         NotificationCenter.default.post(name: .oneBoxHotKeyChanged, object: nil)
                     }
                 }
-            }
-
-            Section("外观") {
-                Picker("主题", selection: $appearanceTheme) {
-                    ForEach(AppearanceRuntime.Theme.allCases) { theme in
-                        Text(theme.title).tag(theme.rawValue)
-                    }
-                }
-                .onChange(of: appearanceTheme) { _ in AppearanceRuntime.apply() }
-
-                Picker("减弱透明", selection: $reduceTransparency) {
-                    ForEach(AppearanceRuntime.ReduceTransparency.allCases) { mode in
-                        Text(mode.title).tag(mode.rawValue)
-                    }
-                }
-                .onChange(of: reduceTransparency) { _ in AppearanceRuntime.apply() }
-
-                Picker("强调色", selection: $accentColor) {
-                    ForEach(AccentTheme.allCases) { theme in
-                        Text(theme.title).tag(theme.rawValue)
-                    }
-                }
-                Picker("玻璃预设", selection: $glassPresetID) {
-                    ForEach(GlassPresetLibrary.all) { preset in
-                        Text(preset.name).tag(preset.id)
-                    }
-                }
-                Text(currentGlassPreset.useCase)
-                    .font(.caption)
+                Text("按下快捷键打开常用语窗口，搜索后按回车粘贴第一条；常用语只保存在本机。")
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Toggle("鼠标离开时降低透明度", isOn: $autoFadeOnHover)
-                if autoFadeOnHover {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("离开透明度")
-                            Spacer()
-                            Text("\(Int(idleOpacity * 100))%")
-                                .foregroundStyle(.secondary)
-                        }
-                        Slider(value: $idleOpacity, in: 0.25...0.95)
-                    }
-                }
             }
+        }
+    }
 
+    // MARK: 下载
+
+    private var downloadsPage: some View {
+        form {
             Section("下载监控") {
                 Toggle("监控下载文件夹", isOn: $downloadMonitorEnabled)
                 VStack(alignment: .leading, spacing: 6) {
@@ -248,34 +528,76 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
+        }
+    }
 
-            Section("数据") {
-                Button("清空全部记录", role: .destructive) {
-                    confirmClear = true
-                }
-                Button("从 TieZ 导入历史") {
-                    NotificationCenter.default.post(name: .oneBoxImportTieZHistory, object: nil)
-                }
-                Text("所有记录只保存在本机。置顶记录不会被自动清理。")
+    // MARK: 刘海暂存架
+
+    private var notchShelfPage: some View {
+        form {
+            Section("刘海暂存架") {
+                Toggle("启用刘海暂存架", isOn: $notchShelfEnabled)
+                Text("把文件、图片、文字或链接拖到屏幕顶部的刘海上即可暂存，切换到别的应用后再从暂存架拖出来。\n点击刘海可手动展开；按 Esc、鼠标移开或点击外面都能收起。外部原文件只记路径，不复制也不删除。")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Picker("外观深浅", selection: $notchShelfToneMode) {
+                    Text("自动（按背景）").tag("auto")
+                    Text("始终深色玻璃 + 白字").tag("dark")
+                    Text("始终浅色玻璃 + 黑字").tag("light")
+                }
             }
 
-            Section("权限") {
-                HStack {
-                    Text("辅助功能权限")
-                    Spacer()
-                    Button("打开设置") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                            NSWorkspace.shared.open(url)
-                        }
+            Section("收起行为") {
+                Toggle("鼠标离开后自动收起", isOn: $notchShelfAutoCollapseEnabled)
+                if notchShelfAutoCollapseEnabled {
+                    Picker("收起延时", selection: $notchShelfCollapseDelay) {
+                        Text("0.3 秒").tag(0.3)
+                        Text("0.6 秒").tag(0.6)
+                        Text("1.0 秒").tag(1.0)
+                        Text("1.5 秒").tag(1.5)
                     }
                 }
-                Text("用于全局快捷键兜底和自动粘贴。修改后退出并重新打开 OneBox。")
+                Text("点击刘海外部和按 Esc 始终会立即收起。")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
 
+            Section("容量与清理") {
+                if let shelfStore {
+                    ShelfCapacityView(store: shelfStore)
+                }
+                Text("上限：\(NotchShelfStore.maxItems) 项 / 总计 2GB / 单文件 1GB；外部原文件只记路径，不占暂存空间。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Button("清空暂存架") {
+                        confirmClearShelf = true
+                    }
+                    .disabled((shelfStore?.items.isEmpty ?? true))
+                    Spacer()
+                    Button("打开暂存文件夹") {
+                        NSWorkspace.shared.open(AppPaths.notchShelfDirectory)
+                    }
+                }
+            }
+
+            Section("调试") {
+                Toggle("记录拖拽调试日志", isOn: $notchShelfDebugLog)
+                Button("导出调试日志…") {
+                    exportNotchDebugLog()
+                }
+                Text("调试日志只记录事件类型、坐标和数据类型名称，不记录内容正文与私人路径。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: 访达右键扩展
+
+    private var finderPage: some View {
+        form {
             Section("访达扩展") {
                 HStack {
                     Text("右键菜单状态")
@@ -309,55 +631,73 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    // MARK: 数据与权限
+
+    private var dataPermissionsPage: some View {
+        form {
+            Section("数据") {
+                Button("清空全部记录", role: .destructive) {
+                    confirmClear = true
                 }
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
-                .tint(AccentTheme(rawValue: accentColor)?.color ?? .accentColor)
+                Text("所有记录只保存在本机。置顶记录不会被自动清理。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Section("权限") {
+                HStack {
+                    Text("辅助功能权限")
+                    Spacer()
+                    Button("打开设置") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+                Text("用于全局快捷键兜底和自动粘贴。修改后退出并重新打开 OneBox。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 430, height: 620)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .disableFocusEffects()
-        .onChange(of: retentionDays) { _ in notifySettingsChanged() }
-        .onChange(of: clipboardMonitorEnabled) { _ in notifySettingsChanged() }
-        .onChange(of: capsuleEnabled) { _ in notifySettingsChanged() }
-        .onChange(of: capsulePreview) { _ in notifySettingsChanged() }
-        .onChange(of: capsuleDuration) { _ in notifySettingsChanged() }
-        .onChange(of: glassPresetID) { _ in notifySettingsChanged() }
-        .onChange(of: showScrollTopButton) { _ in notifySettingsChanged() }
-        .onChange(of: showDockIcon) { _ in notifySettingsChanged() }
-        .onChange(of: hideMenuBarIcon) { _ in notifySettingsChanged() }
-        .onChange(of: silentStart) { _ in notifySettingsChanged() }
-        .onChange(of: edgeDocking) { _ in notifySettingsChanged() }
-        .onChange(of: sequentialMode) { _ in notifySettingsChanged() }
-        .onChange(of: deduplicate) { _ in notifySettingsChanged() }
-        .onChange(of: moveToTopAfterPaste) { _ in notifySettingsChanged() }
-        .onChange(of: accentColor) { _ in notifySettingsChanged() }
-        .onChange(of: notchShelfEnabled) { _ in notifySettingsChanged() }
-        .onChange(of: downloadMonitorEnabled) { _ in notifySettingsChanged() }
-        .onChange(of: downloadFolderPath) { _ in notifySettingsChanged() }
-        .onChange(of: downloadRetentionDays) { _ in notifySettingsChanged() }
-        .onChange(of: downloadRecursive) { _ in notifySettingsChanged() }
-        .onChange(of: downloadMoveAfterImport) { _ in notifySettingsChanged() }
-        .onChange(of: downloadMoveDestination) { _ in notifySettingsChanged() }
-        .onChange(of: autoFadeOnHover) { _ in notifySettingsChanged() }
-        .onChange(of: idleOpacity) { _ in notifySettingsChanged() }
-        .onChange(of: sortNewestFirst) { _ in notifySettingsChanged() }
-        .onChange(of: showCopyGroup) { _ in notifySettingsChanged() }
-        .onChange(of: showDownloadGroup) { _ in notifySettingsChanged() }
-        .onChange(of: windowAboveFullScreen) { _ in notifySettingsChanged() }
-        .onChange(of: marqueeSelectionEnabled) { _ in notifySettingsChanged() }
-        .onChange(of: dragSuccessAnimation) { _ in notifySettingsChanged() }
-        .onChange(of: menuPreferences) { value in
-            value.save()
+    }
+
+    // MARK: 关于
+
+    private var aboutPage: some View {
+        form {
+            Section("关于 OneBox") {
+                HStack {
+                    Text("应用名称")
+                    Spacer()
+                    Text("OneBox")
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text("版本")
+                    Spacer()
+                    Text(appVersionText)
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text("GitHub")
+                    Spacer()
+                    Button("打开仓库") {
+                        if let url = URL(string: "https://github.com/zn9j8hf8ws-hash/OneBox") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+            }
         }
-        .onAppear { extensionStatus = FinderExtensionStatus.current() }
-        .alert("清空全部记录？", isPresented: $confirmClear) {
-            Button("取消", role: .cancel) {}
-            Button("清空", role: .destructive) { onClearAll() }
-        } message: {
-            Text("这会删除 OneBox 中保存的全部剪贴板历史，无法撤销。")
-        }
+    }
+
+    private var appVersionText: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(short) (\(build))"
     }
 
     private var extensionStatusText: String {
@@ -403,5 +743,28 @@ struct SettingsView: View {
         if panel.runModal() == .OK, let url = panel.url {
             downloadMoveDestination = url.path
         }
+    }
+}
+
+/// 暂存架容量信息：条数 + 自己暂存目录的占用
+private struct ShelfCapacityView: View {
+    @ObservedObject var store: NotchShelfStore
+
+    var body: some View {
+        HStack {
+            Text("当前占用")
+            Spacer()
+            Text("\(store.items.count) 项 · \(Self.formatBytes(store.ownedFilesBytes()))")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private static func formatBytes(_ bytes: Int64) -> String {
+        if bytes < 1024 { return "\(bytes) B" }
+        let kb = Double(bytes) / 1024
+        if kb < 1024 { return String(format: "%.0f KB", kb) }
+        let mb = kb / 1024
+        if mb < 1024 { return String(format: "%.1f MB", mb) }
+        return String(format: "%.2f GB", mb / 1024)
     }
 }

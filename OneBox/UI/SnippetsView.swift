@@ -28,6 +28,16 @@ struct SnippetsView: View {
     let onClose: () -> Void
     @AppStorage("accentColor") private var accentColor = AccentTheme.blue.rawValue
     @AppStorage("glassPreset") private var glassPresetID = GlassPresetLibrary.defaultID
+    @State private var adaptiveActive = AdaptiveGlassSetting.isActive
+    @State private var toneDark = false
+
+    private var systemIsDark: Bool {
+        NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+
+    private var effectiveDark: Bool {
+        adaptiveActive ? toneDark : systemIsDark
+    }
 
     private var snippetsPreset: GlassPreset { GlassPresetLibrary.preset(id: glassPresetID) }
     private var snippetsRadius: CGFloat { CGFloat(snippetsPreset.cornerRadius) }
@@ -48,13 +58,28 @@ struct SnippetsView: View {
         }
         .padding(.top, 10)
         .background {
-            GlassBackdrop(cornerRadius: snippetsRadius, preset: snippetsPreset)
+            if adaptiveActive {
+                AdaptiveGlassSurface(mode: .realBackdrop, cornerRadius: snippetsRadius) { dark in
+                    if toneDark != dark { toneDark = dark }
+                }
                 .ignoresSafeArea()
+            } else {
+                GlassBackdrop(cornerRadius: snippetsRadius, preset: snippetsPreset)
+                    .ignoresSafeArea()
+            }
         }
+        .environment(\.colorScheme, effectiveDark ? .dark : .light)
         .frame(minWidth: 460, minHeight: 360)
         .clipShape(RoundedRectangle(cornerRadius: snippetsRadius, style: .continuous))
+        .onReceive(NotificationCenter.default.publisher(for: .oneBoxSettingsChanged)) { _ in
+            adaptiveActive = AdaptiveGlassSetting.isActive
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            adaptiveActive = AdaptiveGlassSetting.isActive
+        }
         .disableFocusEffects()
                 .onAppear {
+            adaptiveActive = AdaptiveGlassSetting.isActive
             viewModel.loadSnippets()
             groupOrder = UserDefaults.standard.stringArray(forKey: "snippetGroupOrder") ?? []
             focusSearchSoon()

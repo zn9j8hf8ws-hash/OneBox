@@ -77,12 +77,15 @@ final class NotchShelfController: ObservableObject {
 
     @Published private(set) var isExpanded = false
     @Published private(set) var notchHeight: CGFloat = 32
+    @Published private(set) var notchWidth: CGFloat = 220
     @Published var receivingCount = 0
     @Published var selectedIDs: Set<UUID> = []
+    @Published var focusedID: UUID?
     @Published var isDraggingOut = false
     @Published var message: String?
 
     let store: NotchShelfStore
+    private let quickLookController = QuickLookController()
 
     private var panel: KeyablePanel?
     private var hostingView: NotchShelfHostingView?
@@ -99,6 +102,15 @@ final class NotchShelfController: ObservableObject {
     private var started = false
     private var isEnabled: Bool {
         UserDefaults.standard.object(forKey: "notchShelfEnabled") as? Bool ?? true
+    }
+    /// 鼠标离开后是否自动收起（点外面和 Esc 始终有效）
+    private var autoCollapseEnabled: Bool {
+        UserDefaults.standard.object(forKey: "notchShelfAutoCollapseEnabled") as? Bool ?? true
+    }
+    /// 收起延时（秒），设置里 0.3 / 0.6 / 1.0 / 1.5，默认 0.6
+    private var collapseDelay: TimeInterval {
+        let value = UserDefaults.standard.double(forKey: "notchShelfCollapseDelay")
+        return value > 0 ? value : 0.6
     }
 
     init(store: NotchShelfStore? = nil) {
@@ -121,11 +133,16 @@ final class NotchShelfController: ObservableObject {
         }
         dropHandler = NotchShelfDropHandler(controller: self)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.keyCode == 53, self.isExpanded, self.panel?.isKeyWindow == true else {
-                return event
+            guard let self, self.isExpanded, self.panel?.isKeyWindow == true else { return event }
+            if event.keyCode == 53 {
+                self.collapse(reason: "esc")
+                return nil
             }
-            self.collapse(reason: "esc")
-            return nil
+            if event.keyCode == 49, let id = self.focusedID ?? self.selectedIDs.first {
+                self.preview(itemID: id)
+                return nil
+            }
+            return event
         }
         applyEnabledState()
     }
@@ -177,6 +194,7 @@ final class NotchShelfController: ObservableObject {
             return
         }
         notchHeight = newLayout.notchRect.height
+        notchWidth = newLayout.notchRect.width
         ensurePanel()
         guard let panel else { return }
         let frame = isExpanded ? expandedFrame(newLayout) : collapsedFrame(newLayout)
@@ -251,6 +269,7 @@ final class NotchShelfController: ObservableObject {
         isExpanded = false
         dragHoverExpanded = false
         selectedIDs.removeAll()
+        focusedID = nil
         NotchDebugLog.shared.log("collapse reason=\(reason)")
         animate(panel, to: collapsedFrame(layout))
         panel.resignKey()
@@ -270,6 +289,10 @@ final class NotchShelfController: ObservableObject {
     }
 
     private func scheduleCollapse(reason: String, delay: TimeInterval) {
+        if !autoCollapseEnabled,
+           reason == "hoverExit" || reason == "dropExited" || reason == "receiveDone" || reason == "dragOutEnded" {
+            return
+        }
         collapseWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isExpanded, self.receivingCount == 0, !self.isDraggingOut else { return }
@@ -310,7 +333,7 @@ final class NotchShelfController: ObservableObject {
     private func handleDragEnded() {
         dragPasteboardActive = false
         if isExpanded, dragHoverExpanded, receivingCount == 0 {
-            scheduleCollapse(reason: "dragEndedWithoutDrop", delay: 0.35)
+            scheduleCollapse(reason: "dragEndedWithoutDrop", delay: collapseDelay)
         }
     }
 
@@ -325,7 +348,7 @@ final class NotchShelfController: ObservableObject {
     private func dropDragExited() {
         NotchDebugLog.shared.log("drop exited")
         if isExpanded, receivingCount == 0, !isDraggingOut {
-            scheduleCollapse(reason: "dropExited", delay: 0.6)
+            scheduleCollapse(reason: "dropExited", delay: collapseDelay)
         }
     }
 
@@ -355,7 +378,7 @@ final class NotchShelfController: ObservableObject {
     /// 文件承诺每完成一个就调用；全部收完且鼠标不在面板上时按规则延迟收起
     func promiseReceiveDidFinish() {
         if receivingCount == 0, isExpanded, !isDraggingOut {
-            scheduleCollapse(reason: "receiveDone", delay: 0.6)
+            scheduleCollapse(reason: "receiveDone", delay: collapseDelay)
         }
     }
 
@@ -365,7 +388,7 @@ final class NotchShelfController: ObservableObject {
             collapseWork?.cancel()
             collapseWork = nil
         } else if isExpanded {
-            scheduleCollapse(reason: "hoverExit", delay: 0.6)
+            scheduleCollapse(reason: "hoverExit", delay: collapseDelay)
         }
     }
 
@@ -373,14 +396,75 @@ final class NotchShelfController: ObservableObject {
 
     // MARK: - 点击 / 拖出
 
-    func handleCardClick(itemID: UUID?, command: Bool) {
-        guard let itemID, let item = store.items.first(where: { $0.id == itemID }) else { return }
+    /// 单击图标：选中（⌘点击加选/减选）。打开靠双击或右键菜单，空格预览。
+    func handleIconClick(itemID: UUID?, command: Bool) {
+        guard let itemID, store.items.contains(where: { $0.id == itemID }) else { return }
         if command {
             toggleSelection(itemID)
+            focusedID = selectedIDs.contains(itemID) ? itemID : selectedIDs.first
         } else {
-            selectedIDs.removeAll()
-            openItem(item)
+            selectedIDs = [itemID]
+            focusedID = itemID
         }
+    }
+
+    // MARK: - 空格预览
+
+    func preview(itemID: UUID) {
+        guard let item = store.items.first(where: { $0.id == itemID }) else { return }
+        preview(item)
+    }
+
+    func preview(_ item: NotchShelfItem) {
+        switch item.kind {
+        case .file:
+            guard let path = store.filePath(for: item), FileManager.default.fileExists(atPath: path) else {
+                store.refreshAvailability()
+                showMessage("原文件已不可访问")
+                return
+            }
+            quickLookController.show(urls: [URL(fileURLWithPath: path)])
+
+        case .image:
+            guard let url = store.storedURL(for: item) else { return }
+            quickLookController.show(urls: [url])
+
+        case .text:
+            guard let text = item.text else { return }
+            let url = AppPaths.notchShelfTmpDirectory.appendingPathComponent("preview-text.txt")
+            do {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                showMessage("预览失败")
+                return
+            }
+            quickLookController.show(urls: [url])
+
+        case .link:
+            guard let string = item.urlString else { return }
+            let url = AppPaths.notchShelfTmpDirectory.appendingPathComponent("preview-link.html")
+            let html = """
+            <!doctype html><html><head><meta charset="utf-8"></head>
+            <body style="font-family:-apple-system,sans-serif;padding:28px;">
+            <h2 style="margin:0 0 10px;">\(Self.escapeHTML(item.title))</h2>
+            <p style="word-break:break-all;"><a href="\(Self.escapeHTML(string))">\(Self.escapeHTML(string))</a></p>
+            </body></html>
+            """
+            do {
+                try html.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                showMessage("预览失败")
+                return
+            }
+            quickLookController.show(urls: [url])
+        }
+    }
+
+    private static func escapeHTML(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
     /// 组装要拖出的项目：按在已选中的卡片上就拖整组，否则只拖这一张
@@ -408,7 +492,7 @@ final class NotchShelfController: ObservableObject {
         NotchDebugLog.shared.log("dragOut end operation=\(operation.rawValue)")
         // 拖出取消或失败时卡片原样保留；鼠标已离开就按规则收起（位置在 scheduleCollapse 里再确认）
         if isExpanded, receivingCount == 0 {
-            scheduleCollapse(reason: "dragOutEnded", delay: 0.6)
+            scheduleCollapse(reason: "dragOutEnded", delay: collapseDelay)
         }
     }
 
@@ -449,12 +533,14 @@ final class NotchShelfController: ObservableObject {
     func removeItem(_ id: UUID) {
         store.remove(id)
         selectedIDs.remove(id)
+        if focusedID == id { focusedID = selectedIDs.first }
         store.refreshAvailability()
     }
 
     func clearShelf() {
         store.clearAll()
         selectedIDs.removeAll()
+        focusedID = nil
     }
 
     func toggleSelection(_ id: UUID) {

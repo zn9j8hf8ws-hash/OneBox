@@ -18,6 +18,8 @@ final class NotchShelfDropHandler {
     }()
 
     private var pendingPromises: [UUID: DispatchWorkItem] = [:]
+    private var dropSourceBundleID: String?
+    private var dropSourceName: String?
 
     init(controller: NotchShelfController) {
         self.controller = controller
@@ -27,6 +29,7 @@ final class NotchShelfDropHandler {
     func handleDrop(pasteboard: NSPasteboard) -> Bool {
         let types = pasteboard.types ?? []
         if types.contains(NotchDropTypes.internalMarker) { return false }
+        recordDropSource()
         let items = pasteboard.pasteboardItems ?? []
         NotchDebugLog.shared.log(
             "drop items=\(items.count) types=\(types.map(\.rawValue).joined(separator: ","))"
@@ -53,6 +56,23 @@ final class NotchShelfDropHandler {
             store.refreshAvailability()
         }
         return handled
+    }
+
+    /// 拖入那一刻的前台应用就是来源应用（暂存架面板不激活，不会抢走前台）
+    private func recordDropSource() {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier else {
+            dropSourceBundleID = nil
+            dropSourceName = nil
+            return
+        }
+        dropSourceBundleID = app.bundleIdentifier
+        dropSourceName = app.localizedName
+    }
+
+    private func applySource(to item: inout NotchShelfItem) {
+        item.sourceAppBundleID = dropSourceBundleID
+        item.sourceAppName = dropSourceName
     }
 
     // MARK: - 单个 pasteboard item
@@ -114,12 +134,13 @@ final class NotchShelfDropHandler {
         }
         let ext = url.pathExtension.uppercased()
         let detail = isDirectory.boolValue ? "文件夹" : (ext.isEmpty ? "文件" : ext)
-        let item = NotchShelfItem(
+        var item = NotchShelfItem(
             kind: .file,
             title: url.lastPathComponent,
             detail: detail,
             externalPath: path
         )
+        applySource(to: &item)
         add(item)
         NotchDebugLog.shared.log("added file isDir=\(isDirectory.boolValue) itemCount=\(store.items.count)")
     }
@@ -156,12 +177,13 @@ final class NotchShelfDropHandler {
                 suggestedName: "拖入的图片.\(fileExtension)"
             )
             let sizeText = Self.pixelSizeText(data: data)
-            let item = NotchShelfItem(
+            var item = NotchShelfItem(
                 kind: .image,
                 title: fileName,
                 detail: sizeText ?? "图片",
                 storedFileName: fileName
             )
+            applySource(to: &item)
             do {
                 try store.add(item)
                 NotchDebugLog.shared.log("added image bytes=\(data.count) itemCount=\(store.items.count)")
@@ -178,12 +200,13 @@ final class NotchShelfDropHandler {
     private func addLink(url: URL, title: String?) {
         let host = url.host ?? url.absoluteString
         let cleanTitle = (title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) ? host : title!
-        let item = NotchShelfItem(
+        var item = NotchShelfItem(
             kind: .link,
             title: cleanTitle,
             detail: host,
             urlString: url.absoluteString
         )
+        applySource(to: &item)
         add(item)
         NotchDebugLog.shared.log("added link host=\(host) itemCount=\(store.items.count)")
     }
@@ -191,12 +214,13 @@ final class NotchShelfDropHandler {
     private func addText(_ text: String) {
         let firstLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         let title = String(firstLine.prefix(60))
-        let item = NotchShelfItem(
+        var item = NotchShelfItem(
             kind: .text,
             title: title,
             detail: "\(text.count) 字",
             text: text
         )
+        applySource(to: &item)
         add(item)
         NotchDebugLog.shared.log("added text chars=\(text.count) itemCount=\(store.items.count)")
     }
@@ -212,6 +236,8 @@ final class NotchShelfDropHandler {
     // MARK: - 文件承诺
 
     private func receivePromises(_ receivers: [NSFilePromiseReceiver]) {
+        let sourceBundleID = dropSourceBundleID
+        let sourceName = dropSourceName
         for receiver in receivers {
             let staging = AppPaths.notchShelfTmpDirectory.appendingPathComponent(UUID().uuidString)
             do {
@@ -239,7 +265,8 @@ final class NotchShelfDropHandler {
                 let receivedURL = fileURL
                 let receiveError = error
                 Task { @MainActor in
-                    self?.finishPromise(token: token, receivedURL: receivedURL, error: receiveError, staging: staging)
+                    self?.finishPromise(token: token, receivedURL: receivedURL, error: receiveError, staging: staging,
+                                        sourceBundleID: sourceBundleID, sourceName: sourceName)
                 }
             }
         }
@@ -254,7 +281,8 @@ final class NotchShelfDropHandler {
         controller.promiseReceiveDidFinish()
     }
 
-    private func finishPromise(token: UUID, receivedURL: URL?, error: Error?, staging: URL) {
+    private func finishPromise(token: UUID, receivedURL: URL?, error: Error?, staging: URL,
+                               sourceBundleID: String?, sourceName: String?) {
         guard let watchdog = pendingPromises.removeValue(forKey: token) else {
             // 已经超时并清过场
             try? fm.removeItem(at: staging)
@@ -293,7 +321,7 @@ final class NotchShelfDropHandler {
             let ext = (fileName as NSString).pathExtension.lowercased()
             let isImage = !ext.isEmpty && (UTType(filenameExtension: ext)?.conforms(to: .image) ?? false)
 
-            let item: NotchShelfItem
+            var item: NotchShelfItem
             if isImage {
                 let data = try? Data(contentsOf: AppPaths.notchShelfFilesDirectory.appendingPathComponent(fileName))
                 item = NotchShelfItem(
@@ -313,6 +341,8 @@ final class NotchShelfDropHandler {
                     storedFileName: fileName
                 )
             }
+            item.sourceAppBundleID = sourceBundleID
+            item.sourceAppName = sourceName
             do {
                 try store.add(item)
                 NotchDebugLog.shared.log("promise adopted kind=\(item.kind.rawValue) itemCount=\(store.items.count)")

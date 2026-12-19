@@ -31,10 +31,20 @@ struct BottomRoundedRectangle: Shape {
     }
 }
 
-/// 面板里的根视图：收起时只是一块盖住刘海的黑色，展开后向下延伸成暂存架。
+/// 面板里的根视图：收起时只是一块盖住刘海的黑色，展开后向下延伸成暂存架（图标格子 + 玻璃底）。
 struct NotchShelfView: View {
     @ObservedObject var controller: NotchShelfController
     @ObservedObject var store: NotchShelfStore
+    @AppStorage("notchShelfToneMode") private var toneMode = "auto"
+    @State private var toneDark = true
+
+    private var forcedTone: Bool? {
+        switch toneMode {
+        case "dark": return true
+        case "light": return false
+        default: return nil
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -58,8 +68,20 @@ struct NotchShelfView: View {
     private func expandedBody(size: CGSize) -> some View {
         let notchH = controller.notchHeight
         return ZStack(alignment: .top) {
-            BottomRoundedRectangle(radius: 22)
-                .fill(Color.black)
+            // 玻璃底：默认按壁纸自动判深浅；外观里开了“按真实背景”且有权限就抓真实画面
+            AdaptiveGlassSurface(
+                mode: .shelf(forcedDark: forcedTone),
+                cornerRadius: 22,
+                onTone: { dark in
+                    if toneDark != dark { toneDark = dark }
+                }
+            )
+            .frame(width: size.width, height: size.height)
+
+            // 只盖住物理刘海那一块（保持纯黑），两侧展开区透出玻璃
+            Color.black
+                .frame(width: min(controller.notchWidth, size.width), height: notchH)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             VStack(spacing: 8) {
                 Color.clear.frame(height: notchH)
@@ -75,8 +97,21 @@ struct NotchShelfView: View {
             .padding(.bottom, 12)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
+        .clipShape(BottomRoundedRectangle(radius: 22))
+        .overlay(
+            BottomRoundedRectangle(radius: 22)
+                .stroke(
+                    AdaptiveInk.primary(toneDark).opacity(toneDark ? 0.18 : 0.22),
+                    lineWidth: 0.6
+                )
+        )
         .onHover { inside in
             controller.shelfHoverChanged(inside)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .oneBoxSettingsChanged)) { _ in
+            // 设置变化后重新读一次深浅模式（@AppStorage 自己也会刷新，这里保证立即生效）
+            if toneMode == "dark" { toneDark = true }
+            if toneMode == "light" { toneDark = false }
         }
     }
 
@@ -84,19 +119,19 @@ struct NotchShelfView: View {
         HStack(spacing: 8) {
             Text("暂存架")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.88))
+                .foregroundStyle(AdaptiveInk.primary(toneDark))
             if controller.receivingCount > 0 {
                 ProgressView()
                     .controlSize(.mini)
                     .scaleEffect(0.7)
                 Text("正在接收…")
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(AdaptiveInk.secondary(toneDark))
             }
             Spacer()
             Text("\(store.items.count) 项")
                 .font(.system(size: 10.5))
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(AdaptiveInk.faint(toneDark))
         }
         .padding(.horizontal, 4)
         .frame(height: 22)
@@ -106,31 +141,37 @@ struct NotchShelfView: View {
         VStack(spacing: 6) {
             Image(systemName: "tray.and.arrow.down")
                 .font(.system(size: 20, weight: .light))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(AdaptiveInk.faint(toneDark))
             Text("把文件、图片、文字或链接拖到刘海")
                 .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(AdaptiveInk.secondary(toneDark))
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 150)
+        .frame(height: 160)
     }
 
     private var itemGrid: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVGrid(
-                columns: [
-                    GridItem(.flexible(minimum: 0), spacing: 8),
-                    GridItem(.flexible(minimum: 0), spacing: 8)
-                ],
+                columns: [GridItem(.adaptive(minimum: 60, maximum: 60), spacing: 8)],
                 spacing: 8
             ) {
                 ForEach(store.items.reversed()) { item in
-                    NotchShelfCard(item: item, controller: controller, store: store)
+                    NotchIconCell(
+                        item: item,
+                        image: NotchShelfIcons.image(for: item, store: store, dark: toneDark),
+                        badgeImage: NotchShelfIcons.sourceAppBadge(bundleID: item.sourceAppBundleID),
+                        title: item.title,
+                        isSelected: controller.selectedIDs.contains(item.id),
+                        toneDark: toneDark,
+                        controller: controller
+                    )
+                    .frame(width: 60, height: 80)
                 }
             }
             .padding(.bottom, 2)
         }
-        .frame(maxHeight: 210)
+        .frame(maxHeight: 220)
     }
 
     private var footer: some View {
@@ -138,12 +179,13 @@ struct NotchShelfView: View {
             if let message = controller.message {
                 Text(message)
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.orange.opacity(0.95))
+                    .foregroundStyle(toneDark ? Color.orange.opacity(0.95) : Color(red: 0.72, green: 0.30, blue: 0.02))
                     .lineLimit(1)
             } else {
-                Text("拖到其他应用即可复制出来")
+                Text("点选后按空格预览 · 拖到其他应用即可复制")
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.38))
+                    .foregroundStyle(AdaptiveInk.faint(toneDark))
+                    .lineLimit(1)
             }
             Spacer()
             if !store.items.isEmpty {
@@ -152,137 +194,15 @@ struct NotchShelfView: View {
                 } label: {
                     Text("清空")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(AdaptiveInk.secondary(toneDark))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Capsule().fill(Color.white.opacity(0.10)))
+                        .background(Capsule().fill(AdaptiveInk.primary(toneDark).opacity(0.10)))
                 }
                 .buttonStyle(.plain)
             }
         }
         .frame(height: 22)
         .padding(.horizontal, 2)
-    }
-}
-
-/// 一张暂存卡片。图片显示缩略图，文件显示图标，文字显示摘要，链接显示标题和域名。
-struct NotchShelfCard: View {
-    let item: NotchShelfItem
-    @ObservedObject var controller: NotchShelfController
-    @ObservedObject var store: NotchShelfStore
-    @State private var hovering = false
-
-    private var isSelected: Bool { controller.selectedIDs.contains(item.id) }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            icon
-                .frame(width: 34, height: 34)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(item.unavailable ? 0.45 : 0.92))
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(item.unavailable ? .orange.opacity(0.8) : .white.opacity(0.5))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(8)
-        .frame(height: 64)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(isSelected ? 0.18 : (hovering ? 0.13 : 0.08)))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.white.opacity(isSelected ? 0.55 : 0.10), lineWidth: 0.6)
-        )
-        .overlay(alignment: .topTrailing) {
-            if hovering {
-                Button {
-                    controller.removeItem(item.id)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 7.5, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(width: 16, height: 16)
-                        .background(Circle().fill(Color.black.opacity(0.65)))
-                }
-                .buttonStyle(.plain)
-                .padding(4)
-                .help("移除")
-            }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .background(
-            NotchShelfCardMouseArea(itemID: item.id, controller: controller)
-        )
-        .onHover { inside in
-            hovering = inside
-            controller.cardHoverChanged(inside: inside)
-        }
-        .help(item.unavailable ? "原文件当前不可访问，点击重新检测" : (item.text ?? item.urlString ?? item.title))
-    }
-
-    private var subtitle: String {
-        if item.unavailable {
-            return item.kind == .file ? "原文件已移动或删除" : "文件缺失"
-        }
-        switch item.kind {
-        case .file:
-            return item.detail ?? "文件"
-        case .image:
-            return item.detail ?? "图片"
-        case .text:
-            return "文字"
-        case .link:
-            return item.detail ?? "链接"
-        }
-    }
-
-    @ViewBuilder
-    private var icon: some View {
-        switch item.kind {
-        case .file:
-            if let path = store.filePath(for: item), !item.unavailable {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: path))
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 32, height: 32)
-            } else {
-                Image(systemName: "doc.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(.white.opacity(0.4))
-            }
-        case .image:
-            if let url = store.storedURL(for: item),
-               !item.unavailable,
-               let image = NSImage(contentsOf: url) {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 34, height: 34)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            } else {
-                Image(systemName: "photo")
-                    .font(.system(size: 18))
-                    .foregroundStyle(.white.opacity(0.4))
-            }
-        case .text:
-            Image(systemName: "text.alignleft")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white.opacity(0.75))
-                .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.09)))
-        case .link:
-            Image(systemName: "link")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white.opacity(0.75))
-                .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.09)))
-        }
     }
 }
