@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var importTieZObserver: NSObjectProtocol?
     private var previousApp: NSRunningApplication?
     private var idleReleaseTimer: Timer?
+    private var notchDragProbe: NotchDragMonitor?
 
     /// 静默启动阶段不建窗口；第一次需要显示（快捷键、菜单栏、贴边）时才创建窗口和贴边控制器。
     private var mainWindowController: MainWindowController {
@@ -97,7 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "windowAboveFullScreen": false,
             "marqueeSelectionEnabled": true,
             "dragSuccessAnimation": true,
-            "releaseThumbnailWhenIdle": true
+            "releaseThumbnailWhenIdle": true,
+            "notchShelfDebugLog": false
         ])
 
         // 外观要在任何窗口创建之前落一次，否则首个窗口会按系统默认外观画一遍再跳变
@@ -202,6 +204,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
             self?.promptForHotKeyAccessibilityIfNeeded()
         }
+
+        // 阶段 1：先证明全局拖拽发现可用，日志写入 NotchShelf/debug.log
+        let probe = NotchDragMonitor()
+        notchDragProbe = probe
+        probe.start()
 
         settingsObserver = NotificationCenter.default.addObserver(
             forName: .oneBoxSettingsChanged,
