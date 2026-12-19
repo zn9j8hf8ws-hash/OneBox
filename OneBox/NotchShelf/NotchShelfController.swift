@@ -86,6 +86,8 @@ final class NotchShelfController: ObservableObject {
 
     let store: NotchShelfStore
     private let quickLookController = QuickLookController()
+    /// 上一次为 QuickLook 生成的临时预览文件，下次预览时清掉，避免堆积；每次都用新文件名防止 QuickLook 复用旧内容
+    private var previewTempFile: URL?
 
     private var panel: KeyablePanel?
     private var hostingView: NotchShelfHostingView?
@@ -431,7 +433,7 @@ final class NotchShelfController: ObservableObject {
 
         case .text:
             guard let text = item.text else { return }
-            let url = AppPaths.notchShelfTmpDirectory.appendingPathComponent("preview-text.txt")
+            let url = makePreviewTempURL(ext: "txt")
             do {
                 try text.write(to: url, atomically: true, encoding: .utf8)
             } catch {
@@ -442,7 +444,7 @@ final class NotchShelfController: ObservableObject {
 
         case .link:
             guard let string = item.urlString else { return }
-            let url = AppPaths.notchShelfTmpDirectory.appendingPathComponent("preview-link.html")
+            let url = makePreviewTempURL(ext: "html")
             let html = """
             <!doctype html><html><head><meta charset="utf-8"></head>
             <body style="font-family:-apple-system,sans-serif;padding:28px;">
@@ -458,6 +460,15 @@ final class NotchShelfController: ObservableObject {
             }
             quickLookController.show(urls: [url])
         }
+    }
+
+    private func makePreviewTempURL(ext: String) -> URL {
+        if let old = previewTempFile {
+            try? FileManager.default.removeItem(at: old)
+        }
+        let url = AppPaths.notchShelfTmpDirectory.appendingPathComponent("preview-\(UUID().uuidString).\(ext)")
+        previewTempFile = url
+        return url
     }
 
     private static func escapeHTML(_ text: String) -> String {

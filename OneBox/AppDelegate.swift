@@ -799,6 +799,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onClearAll: { [weak self] in
                     self?.clearAllHistory()
                 },
+                onClearShelf: { [weak self] in
+                    self?.notchShelfController?.clearShelf()
+                },
                 shelfStore: notchShelfController?.store
             )
         }

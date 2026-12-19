@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 final class SettingsWindowController: NSWindowController {
-    init(onClearAll: @escaping () -> Void, shelfStore: NotchShelfStore?) {
+    init(onClearAll: @escaping () -> Void, onClearShelf: @escaping () -> Void, shelfStore: NotchShelfStore?) {
         let window = KeyableWindow(
             contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
             styleMask: [.borderless, .resizable],
@@ -20,6 +20,7 @@ final class SettingsWindowController: NSWindowController {
         window.contentView = NSHostingView(
             rootView: SettingsView(
                 onClearAll: onClearAll,
+                onClearShelf: onClearShelf,
                 onClose: { [weak window] in window?.orderOut(nil) },
                 shelfStore: shelfStore
             )

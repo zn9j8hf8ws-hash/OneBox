@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 /// 暂存架里的图标格子：整格是一个原生 NSView，自己画图标 / 文件名 / 来源 App 角标，
@@ -391,6 +392,8 @@ enum NotchDragPayload {
 enum NotchShelfIcons {
     private static var badgeCache: [String: NSImage] = [:]
     private static var badgeMissing: Set<String> = []
+    /// 图片缩略图缓存（按暂存文件名），避免每次界面刷新都从磁盘重读原图、按原分辨率重绘
+    private static var thumbnailCache: [String: NSImage] = [:]
 
     @MainActor
     static func image(for item: NotchShelfItem, store: NotchShelfStore, dark: Bool) -> NSImage {
@@ -401,8 +404,12 @@ enum NotchShelfIcons {
             }
             return symbol("doc.fill", dark: dark)
         case .image:
-            if let url = store.storedURL(for: item), let image = NSImage(contentsOf: url), image.size.width > 0 {
-                return image
+            if let name = item.storedFileName {
+                if let cached = thumbnailCache[name] { return cached }
+                if let url = store.storedURL(for: item), let thumb = thumbnail(for: url) {
+                    thumbnailCache[name] = thumb
+                    return thumb
+                }
             }
             return symbol("photo", dark: dark)
         case .text:
@@ -425,6 +432,25 @@ enum NotchShelfIcons {
         let icon = NSWorkspace.shared.icon(forFile: url.path)
         badgeCache[bundleID] = icon
         return icon
+    }
+
+    @MainActor
+    static func invalidateThumbnail(fileName: String) {
+        thumbnailCache.removeValue(forKey: fileName)
+    }
+
+    /// 生成最长边不超过 160px 的缩略图（用 ImageIO 直接解码缩小，不把整张原图读进内存）
+    private static func thumbnail(for url: URL) -> NSImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 160,
+            kCGImageSourceCreateThumbnailWithTransform: true
+        ]
+        if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+            return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        }
+        return nil
     }
 
     /// 符号图标：深底用白色、浅底用深墨色

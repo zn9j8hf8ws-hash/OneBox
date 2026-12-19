@@ -46,6 +46,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     let onClearAll: () -> Void
+    let onClearShelf: () -> Void
     let onClose: () -> Void
     let shelfStore: NotchShelfStore?
 
@@ -217,7 +218,7 @@ struct SettingsView: View {
         }
         .alert("清空暂存架？", isPresented: $confirmClearShelf) {
             Button("取消", role: .cancel) {}
-            Button("清空", role: .destructive) { shelfStore?.clearAll() }
+            Button("清空", role: .destructive) { onClearShelf() }
         } message: {
             Text("会移除暂存架上的所有项目，并删除 OneBox 自己暂存的图片副本；外部原文件不会动。")
         }
@@ -404,7 +405,7 @@ struct SettingsView: View {
                         }
                     }
                 } else {
-                    Text("作用于刘海暂存架、复制提示胶囊、常用语窗口和设置窗口，按窗口背后画面自动切换深底白字 / 浅底黑字。截图只在内存里做模糊底色，不存盘、不外传。")
+                    Text("作用于复制提示胶囊、常用语窗口和设置窗口，按窗口背后画面自动切换深底白字 / 浅底黑字。截图只在内存里做模糊底色，不存盘、不外传。")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

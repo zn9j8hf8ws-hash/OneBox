@@ -169,6 +169,7 @@ final class NotchShelfStore: ObservableObject {
 
     private func deleteOwnedFileIfNeeded(_ item: NotchShelfItem) {
         guard let name = item.storedFileName else { return }
+        NotchShelfIcons.invalidateThumbnail(fileName: name)
         try? fm.removeItem(at: filesDirectory.appendingPathComponent(name))
     }
 
