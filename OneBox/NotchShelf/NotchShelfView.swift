@@ -35,16 +35,8 @@ struct BottomRoundedRectangle: Shape {
 struct NotchShelfView: View {
     @ObservedObject var controller: NotchShelfController
     @ObservedObject var store: NotchShelfStore
-    @AppStorage("notchShelfToneMode") private var toneMode = "auto"
-    @State private var toneDark = true
-
-    private var forcedTone: Bool? {
-        switch toneMode {
-        case "dark": return true
-        case "light": return false
-        default: return nil
-        }
-    }
+    /// 暂存架固定为纯黑底 + 白字，不再跟随背景变透明玻璃
+    private let toneDark = true
 
     var body: some View {
         GeometryReader { geo in
@@ -68,20 +60,8 @@ struct NotchShelfView: View {
     private func expandedBody(size: CGSize) -> some View {
         let notchH = controller.notchHeight
         return ZStack(alignment: .top) {
-            // 玻璃底：默认按壁纸自动判深浅；外观里开了“按真实背景”且有权限就抓真实画面
-            AdaptiveGlassSurface(
-                mode: .shelf(forcedDark: forcedTone),
-                cornerRadius: 22,
-                onTone: { dark in
-                    if toneDark != dark { toneDark = dark }
-                }
-            )
-            .frame(width: size.width, height: size.height)
-
-            // 只盖住物理刘海那一块（保持纯黑），两侧展开区透出玻璃
-            Color.black
-                .frame(width: min(controller.notchWidth, size.width), height: notchH)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            BottomRoundedRectangle(radius: 22)
+                .fill(Color.black)
 
             VStack(spacing: 8) {
                 Color.clear.frame(height: notchH)
@@ -97,21 +77,8 @@ struct NotchShelfView: View {
             .padding(.bottom, 12)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
-        .clipShape(BottomRoundedRectangle(radius: 22))
-        .overlay(
-            BottomRoundedRectangle(radius: 22)
-                .stroke(
-                    AdaptiveInk.primary(toneDark).opacity(toneDark ? 0.18 : 0.22),
-                    lineWidth: 0.6
-                )
-        )
         .onHover { inside in
             controller.shelfHoverChanged(inside)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .oneBoxSettingsChanged)) { _ in
-            // 设置变化后重新读一次深浅模式（@AppStorage 自己也会刷新，这里保证立即生效）
-            if toneMode == "dark" { toneDark = true }
-            if toneMode == "light" { toneDark = false }
         }
     }
 

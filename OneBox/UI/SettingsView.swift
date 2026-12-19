@@ -86,7 +86,6 @@ struct SettingsView: View {
     @AppStorage("releaseThumbnailWhenIdle") private var releaseThumbnailWhenIdle = true
 
     // 刘海暂存架新增设置
-    @AppStorage("notchShelfToneMode") private var notchShelfToneMode = "auto"
     @AppStorage("notchShelfAutoCollapseEnabled") private var notchShelfAutoCollapseEnabled = true
     @AppStorage("notchShelfCollapseDelay") private var notchShelfCollapseDelay = 0.6
 
@@ -541,11 +540,6 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Picker("外观深浅", selection: $notchShelfToneMode) {
-                    Text("自动（按背景）").tag("auto")
-                    Text("始终深色玻璃 + 白字").tag("dark")
-                    Text("始终浅色玻璃 + 黑字").tag("light")
-                }
             }
 
             Section("收起行为") {

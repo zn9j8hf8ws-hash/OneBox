@@ -90,14 +90,14 @@ final class NotchIconCellView: NSView, NSDraggingSource {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// 只在「本 App 自己正在按/拖这个格子」时才接管命中；
-    /// 外部应用往里拖文件时返回 nil，让命中继续落到玻璃底，再交给宿主视图当拖放目标。
+    /// 只在「本 App 自己正在按/拖/右键这个格子」时才接管命中；
+    /// 外部应用往里拖文件时返回 nil，让命中落到宿主视图当拖放目标。
     private static var trackingOwnMouse = false
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let event = NSApp.currentEvent else { return nil }
         switch event.type {
-        case .leftMouseDown, .leftMouseUp:
+        case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp:
             return super.hitTest(point)
         case .leftMouseDragged where Self.trackingOwnMouse:
             return super.hitTest(point)
