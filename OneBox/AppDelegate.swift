@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var importTieZObserver: NSObjectProtocol?
     private var previousApp: NSRunningApplication?
     private var idleReleaseTimer: Timer?
-    private var notchDragProbe: NotchDragMonitor?
+    private var notchShelfController: NotchShelfController?
 
     /// 静默启动阶段不建窗口；第一次需要显示（快捷键、菜单栏、贴边）时才创建窗口和贴边控制器。
     private var mainWindowController: MainWindowController {
@@ -99,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "marqueeSelectionEnabled": true,
             "dragSuccessAnimation": true,
             "releaseThumbnailWhenIdle": true,
+            "notchShelfEnabled": true,
             "notchShelfDebugLog": false
         ])
 
@@ -205,10 +206,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.promptForHotKeyAccessibilityIfNeeded()
         }
 
-        // 阶段 1：先证明全局拖拽发现可用，日志写入 NotchShelf/debug.log
-        let probe = NotchDragMonitor()
-        notchDragProbe = probe
-        probe.start()
+        let notch = NotchShelfController()
+        notchShelfController = notch
+        notch.start()
 
         settingsObserver = NotificationCenter.default.addObserver(
             forName: .oneBoxSettingsChanged,
@@ -343,6 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DistributedNotificationCenter.default().removeObserver(bridgeObserver)
         }
         edgeDockingController?.stop()
+        notchShelfController?.stop()
         hotKeyManager?.unregisterAll()
         mainGlobalHotKeyMonitor?.stop()
         sequentialGlobalHotKeyMonitor?.stop()
@@ -824,6 +825,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyMenuBarVisibility()
         // 窗口还没创建过就保持懒创建，避免改设置时把主窗口建出来
         mainWindowControllerStorage?.applyWindowLevel()
+        notchShelfController?.applyEnabledState()
         NotificationCenter.default.post(name: .oneBoxHoverChanged, object: true)
     }
 
