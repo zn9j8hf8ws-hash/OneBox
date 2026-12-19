@@ -22,6 +22,8 @@ struct SettingsView: View {
     @AppStorage("appearanceTheme") private var appearanceTheme = AppearanceRuntime.Theme.system.rawValue
     @AppStorage("reduceTransparency") private var reduceTransparency = AppearanceRuntime.ReduceTransparency.system.rawValue
     @AppStorage("accentColor") private var accentColor = AccentTheme.blue.rawValue
+    @AppStorage("notchShelfEnabled") private var notchShelfEnabled = true
+    @AppStorage("notchShelfDebugLog") private var notchShelfDebugLog = false
     @AppStorage("downloadMonitorEnabled") private var downloadMonitorEnabled = true
     @AppStorage("downloadFolderPath") private var downloadFolderPath = AppPaths.defaultDownloadFolderPath
     @AppStorage("downloadRetentionDays") private var downloadRetentionDays = 7
@@ -108,6 +110,20 @@ struct SettingsView: View {
                         NotificationCenter.default.post(name: .oneBoxHotKeyChanged, object: nil)
                     }
                 }
+            }
+
+            Section("刘海暂存架") {
+                Toggle("启用刘海暂存架", isOn: $notchShelfEnabled)
+                Text("把文件、图片、文字或链接拖到屏幕顶部的刘海上即可暂存，切换到别的应用后再从暂存架拖出来。\n点击刘海可手动展开；按 Esc、鼠标移开或点击外面都能收起。外部原文件只记路径，不复制也不删除。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Toggle("记录拖拽调试日志", isOn: $notchShelfDebugLog)
+                Button("导出调试日志…") {
+                    exportNotchDebugLog()
+                }
+                Text("调试日志只记录事件类型、坐标和数据类型名称，不记录内容正文与私人路径。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
 
             Section("剪贴板") {
@@ -317,6 +333,7 @@ struct SettingsView: View {
         .onChange(of: deduplicate) { _ in notifySettingsChanged() }
         .onChange(of: moveToTopAfterPaste) { _ in notifySettingsChanged() }
         .onChange(of: accentColor) { _ in notifySettingsChanged() }
+        .onChange(of: notchShelfEnabled) { _ in notifySettingsChanged() }
         .onChange(of: downloadMonitorEnabled) { _ in notifySettingsChanged() }
         .onChange(of: downloadFolderPath) { _ in notifySettingsChanged() }
         .onChange(of: downloadRetentionDays) { _ in notifySettingsChanged() }
@@ -353,6 +370,15 @@ struct SettingsView: View {
 
     private func notifySettingsChanged() {
         NotificationCenter.default.post(name: .oneBoxSettingsChanged, object: nil)
+    }
+
+    private func exportNotchDebugLog() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "OneBox-notch-debug.log"
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            _ = NotchDebugLog.shared.export(to: url)
+        }
     }
 
     private func chooseDownloadFolder() {

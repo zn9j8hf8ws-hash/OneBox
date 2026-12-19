@@ -73,6 +73,7 @@
 		DA7E258ABBD2EC1B42C918F0 /* LaunchAtLoginService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31C303D8B2062D10FEE1370D /* LaunchAtLoginService.swift */; };
 		DAE4A85BAEF9479F442F4D1F /* EdgeDockingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 754B20DBFCF98838DEC0EE82 /* EdgeDockingController.swift */; };
 		DB934B41FB8FA3E1AFC3A8A4 /* NotchDragMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E01582BFB0BD51F0CF82288 /* NotchDragMonitor.swift */; };
+		DE7AEBC11C0E292A654101F9 /* NotchShelfDropHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 958BDC1090D7B833BAB1D190 /* NotchShelfDropHandler.swift */; };
 		E7501DFFA3E40AC885983A10 /* DownloadItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 414945A012C7D9F175EE5D7C /* DownloadItem.swift */; };
 		F0FF30D5F44EC1C2ECC13793 /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69ED82672960E93614974EB6 /* Notifications.swift */; };
 		FB5237E62AE3960828E489CE /* SnippetsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 623D37405F8AFBD179737C64 /* SnippetsView.swift */; };
@@ -146,6 +147,7 @@
 		81EA7566F98E47660243533D /* WindowDragHandle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDragHandle.swift; sourceTree = "<group>"; };
 		84D857DC07C1B747A1A77B42 /* FinderSyncExt.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FinderSyncExt.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		8C6F7175B43C9C3C5FBDF5BF /* TieZImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TieZImportService.swift; sourceTree = "<group>"; };
+		958BDC1090D7B833BAB1D190 /* NotchShelfDropHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchShelfDropHandler.swift; sourceTree = "<group>"; };
 		983FF4F56683AD6A02732101 /* CapsuleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapsuleView.swift; sourceTree = "<group>"; };
 		9A69123DC97C92368A2F541E /* BridgeChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeChannel.swift; sourceTree = "<group>"; };
 		9F2431EC4246DAF0EED0D994 /* CapsuleWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapsuleWindowController.swift; sourceTree = "<group>"; };
@@ -293,6 +295,7 @@
 				D9568B2AEE54242DF9B0750F /* NotchDropTypes.swift */,
 				5948E085E9CE92BB71E43286 /* NotchGeometry.swift */,
 				AF30C50AA9745E584B4E8B2B /* NotchShelfController.swift */,
+				958BDC1090D7B833BAB1D190 /* NotchShelfDropHandler.swift */,
 				ED312B99AF82F7D436E376AD /* NotchShelfStore.swift */,
 				19EEBF512E6228FFF29384AD /* NotchShelfView.swift */,
 			);
@@ -480,6 +483,7 @@
 				8922DA52DAB24CB5F0DD2ECC /* NotchDropTypes.swift in Sources */,
 				BC31A04ECDAF00258D10EC03 /* NotchGeometry.swift in Sources */,
 				283D20B2DD61C02CE802AD5C /* NotchShelfController.swift in Sources */,
+				DE7AEBC11C0E292A654101F9 /* NotchShelfDropHandler.swift in Sources */,
 				1E0BC23E04D86A61CF90297E /* NotchShelfStore.swift in Sources */,
 				A5534E770F0E5BACDFC47D92 /* NotchShelfView.swift in Sources */,
 				F0FF30D5F44EC1C2ECC13793 /* Notifications.swift in Sources */,

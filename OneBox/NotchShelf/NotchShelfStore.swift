@@ -119,7 +119,12 @@ final class NotchShelfStore: ObservableObject {
             let shouldBeUnavailable: Bool
             switch items[index].kind {
             case .file:
-                let path = items[index].externalPath ?? ""
+                let path: String
+                if let name = items[index].storedFileName {
+                    path = filesDirectory.appendingPathComponent(name).path
+                } else {
+                    path = items[index].externalPath ?? ""
+                }
                 shouldBeUnavailable = path.isEmpty || !fm.fileExists(atPath: path)
             case .image:
                 let name = items[index].storedFileName ?? ""
@@ -160,15 +165,24 @@ final class NotchShelfStore: ObservableObject {
     }
 
     private func deleteOwnedFileIfNeeded(_ item: NotchShelfItem) {
-        guard item.kind == .image, let name = item.storedFileName else { return }
+        guard let name = item.storedFileName else { return }
         try? fm.removeItem(at: filesDirectory.appendingPathComponent(name))
     }
 
     // MARK: - 自己暂存目录里的文件
 
+    /// 自己暂存目录里的文件（图片副本、文件承诺落地的文件）
     func storedURL(for item: NotchShelfItem) -> URL? {
-        guard item.kind == .image, let name = item.storedFileName else { return nil }
+        guard let name = item.storedFileName else { return nil }
         return filesDirectory.appendingPathComponent(name)
+    }
+
+    /// 文件类卡片在本机的真实路径：自己暂存的文件优先，否则是外部原文件
+    func filePath(for item: NotchShelfItem) -> String? {
+        if let name = item.storedFileName {
+            return filesDirectory.appendingPathComponent(name).path
+        }
+        return item.externalPath
     }
 
     /// 自己暂存文件当前总大小

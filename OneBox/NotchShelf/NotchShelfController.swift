@@ -3,15 +3,45 @@ import Combine
 import QuartzCore
 import SwiftUI
 
-/// 刘海暂存架宿主视图：面板的内容视图，挂 SwiftUI 界面。
+/// 刘海暂存架宿主视图：面板的内容视图，挂 SwiftUI 界面，同时充当原生 NSDraggingDestination。
 final class NotchShelfHostingView: NSHostingView<NotchShelfView> {
+    var onDropPasteboard: ((NSPasteboard) -> Bool)?
+    var onDragEnter: (() -> Void)?
+    var onDragExit: (() -> Void)?
+
     required init(rootView: NotchShelfView) {
         super.init(rootView: rootView)
+        registerForDraggedTypes(NotchDropTypes.dropTypes)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let types = sender.draggingPasteboard.types ?? []
+        guard NotchDropTypes.isImportable(types) else { return [] }
+        onDragEnter?()
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let types = sender.draggingPasteboard.types ?? []
+        return NotchDropTypes.isImportable(types) ? .copy : []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        onDragExit?()
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let types = sender.draggingPasteboard.types ?? []
+        return NotchDropTypes.isImportable(types)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        onDropPasteboard?(sender.draggingPasteboard) ?? false
     }
 }
 
@@ -22,7 +52,7 @@ final class NotchShelfController: ObservableObject {
 
     @Published private(set) var isExpanded = false
     @Published private(set) var notchHeight: CGFloat = 32
-    @Published private(set) var receivingCount = 0
+    @Published var receivingCount = 0
     @Published var selectedIDs: Set<UUID> = []
     @Published var isDraggingOut = false
     @Published var message: String?
@@ -37,6 +67,7 @@ final class NotchShelfController: ObservableObject {
     private var keyMonitor: Any?
     private var collapseWork: DispatchWorkItem?
     private var messageWork: DispatchWorkItem?
+    private var dropHandler: NotchShelfDropHandler?
     private var hoverInside = false
     private var dragHoverExpanded = false
     private var dragPasteboardActive = false
@@ -63,6 +94,7 @@ final class NotchShelfController: ObservableObject {
                 self?.relayout()
             }
         }
+        dropHandler = NotchShelfDropHandler(controller: self)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.keyCode == 53, self.isExpanded, self.panel?.isKeyWindow == true else {
                 return event
@@ -149,6 +181,9 @@ final class NotchShelfController: ObservableObject {
         p.animationBehavior = .none
         p.becomesKeyOnlyIfNeeded = false
         let host = NotchShelfHostingView(rootView: NotchShelfView(controller: self, store: store))
+        host.onDragEnter = { [weak self] in self?.dropDragEntered() }
+        host.onDragExit = { [weak self] in self?.dropDragExited() }
+        host.onDropPasteboard = { [weak self] pasteboard in self?.handleDrop(pasteboard: pasteboard) ?? false }
         hostingView = host
         p.contentView = host
         panel = p
@@ -246,6 +281,49 @@ final class NotchShelfController: ObservableObject {
         }
     }
 
+    // MARK: - 原生拖放接收
+
+    private func dropDragEntered() {
+        collapseWork?.cancel()
+        collapseWork = nil
+        NotchDebugLog.shared.log("drop entered")
+    }
+
+    private func dropDragExited() {
+        NotchDebugLog.shared.log("drop exited")
+        if isExpanded, receivingCount == 0, !isDraggingOut {
+            scheduleCollapse(reason: "dropExited", delay: 0.6)
+        }
+    }
+
+    private func handleDrop(pasteboard: NSPasteboard) -> Bool {
+        let types = pasteboard.types ?? []
+        guard NotchDropTypes.isImportable(types) else { return false }
+        guard let dropHandler else { return false }
+        if !isExpanded {
+            expand(reason: "drop")
+        }
+        // 拖入成功：取消“拖完没收住就收起”的定时，让面板保持展开看结果
+        dragPasteboardActive = false
+        dragHoverExpanded = false
+        collapseWork?.cancel()
+        collapseWork = nil
+        let handled = dropHandler.handleDrop(pasteboard: pasteboard)
+        NotchDebugLog.shared.log("drop handled=\(handled)")
+        if handled {
+            // A 方案：拖入完成后面板自己成为键盘窗口（不激活 OneBox），Esc 才能收起
+            panel?.makeKey()
+        }
+        return handled
+    }
+
+    /// 文件承诺每完成一个就调用；全部收完且鼠标不在面板上时按规则延迟收起
+    func promiseReceiveDidFinish() {
+        if receivingCount == 0, !hoverInside, isExpanded, !isDraggingOut {
+            scheduleCollapse(reason: "receiveDone", delay: 0.6)
+        }
+    }
+
     func shelfHoverChanged(_ inside: Bool) {
         hoverInside = inside
         if inside {
@@ -272,7 +350,7 @@ final class NotchShelfController: ObservableObject {
         }
         switch item.kind {
         case .file:
-            if let path = item.externalPath {
+            if let path = store.filePath(for: item) {
                 NSWorkspace.shared.open(URL(fileURLWithPath: path))
             }
         case .image:

@@ -251,7 +251,7 @@ struct NotchShelfCard: View {
     private var icon: some View {
         switch item.kind {
         case .file:
-            if let path = item.externalPath, !item.unavailable {
+            if let path = store.filePath(for: item), !item.unavailable {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: path))
                     .resizable()
                     .interpolation(.high)
