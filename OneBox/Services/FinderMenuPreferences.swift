@@ -7,13 +7,35 @@ struct FinderMenuPreferences: Codable, Equatable {
     var newSpreadsheet = true
     var newDocument = true
     var newText = true
+    var newMarkdown = true
     var showCopyName = true
     var showCopyPath = true
     var showPrint = true
     var showStore = true
 
     var showsAnyNewKind: Bool {
-        newSpreadsheet || newDocument || newText
+        newSpreadsheet || newDocument || newText || newMarkdown
+    }
+
+    /// 旧版 JSON 没有 newMarkdown 字段，缺字段时按默认 true 处理，避免升级后把用户改过的其他开关重置
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case showNew, newSpreadsheet, newDocument, newText, newMarkdown
+        case showCopyName, showCopyPath, showPrint, showStore
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        showNew = try c.decodeIfPresent(Bool.self, forKey: .showNew) ?? true
+        newSpreadsheet = try c.decodeIfPresent(Bool.self, forKey: .newSpreadsheet) ?? true
+        newDocument = try c.decodeIfPresent(Bool.self, forKey: .newDocument) ?? true
+        newText = try c.decodeIfPresent(Bool.self, forKey: .newText) ?? true
+        newMarkdown = try c.decodeIfPresent(Bool.self, forKey: .newMarkdown) ?? true
+        showCopyName = try c.decodeIfPresent(Bool.self, forKey: .showCopyName) ?? true
+        showCopyPath = try c.decodeIfPresent(Bool.self, forKey: .showCopyPath) ?? true
+        showPrint = try c.decodeIfPresent(Bool.self, forKey: .showPrint) ?? true
+        showStore = try c.decodeIfPresent(Bool.self, forKey: .showStore) ?? true
     }
 
     /// 放在 Finder 扩展自己的沙盒容器里：扩展是沙盒进程，只能读自己的容器，
@@ -61,6 +83,7 @@ struct FinderMenuPreferences: Codable, Equatable {
         case .spreadsheet: return newSpreadsheet
         case .document: return newDocument
         case .text: return newText
+        case .markdown: return newMarkdown
         }
     }
 }

@@ -53,7 +53,7 @@ enum NewFileMaker {
 
     private static func data(for kind: NewFileKind) -> Data {
         switch kind {
-        case .text:
+        case .text, .markdown:
             return Data()
         case .document:
             return documentData()

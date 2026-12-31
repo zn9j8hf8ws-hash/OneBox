@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotKeyObserver: NSObjectProtocol?
     private var downloadImportObserver: NSObjectProtocol?
     private var openSettingsObserver: NSObjectProtocol?
+    private var showAboutObserver: NSObjectProtocol?
     private var openSnippetsObserver: NSObjectProtocol?
     private var dropImportObserver: NSObjectProtocol?
     private var deleteDownloadFilesObserver: NSObjectProtocol?
@@ -261,6 +262,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        showAboutObserver = NotificationCenter.default.addObserver(
+            forName: .oneBoxShowAboutSettings,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.showSettings()
+            }
+        }
+
         openSnippetsObserver = NotificationCenter.default.addObserver(
             forName: .oneBoxOpenSnippets,
             object: nil,
@@ -315,6 +326,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        UpdateChecker.shared.startAutomaticChecks()
+
         if !UserDefaults.standard.bool(forKey: "silentStart") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 self?.showMainWindow()
@@ -363,6 +376,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let openSettingsObserver {
             NotificationCenter.default.removeObserver(openSettingsObserver)
+        }
+        if let showAboutObserver {
+            NotificationCenter.default.removeObserver(showAboutObserver)
         }
         if let openSnippetsObserver {
             NotificationCenter.default.removeObserver(openSnippetsObserver)

@@ -16,12 +16,14 @@ enum FinderMenuCommand: Int {
     case copyPaths = 5
     case print = 6
     case store = 7
+    case newMarkdown = 8
 
     static func newFile(_ kind: NewFileKind) -> FinderMenuCommand {
         switch kind {
         case .spreadsheet: return .newSpreadsheet
         case .document: return .newDocument
         case .text: return .newText
+        case .markdown: return .newMarkdown
         }
     }
 
@@ -30,6 +32,7 @@ enum FinderMenuCommand: Int {
         case .newSpreadsheet: return .spreadsheet
         case .newDocument: return .document
         case .newText: return .text
+        case .newMarkdown: return .markdown
         default: return nil
         }
     }
@@ -91,7 +94,7 @@ final class FinderSync: FIFinderSync {
 
         let preferences = FinderMenuPreferences.load()
         let configPath = FinderMenuPreferences.fileURL.path
-        let configSummary = "\(preferences.showNew)|\(preferences.newDocument)|\(preferences.newText)"
+        let configSummary = "\(preferences.showNew)|\(preferences.newDocument)|\(preferences.newText)|\(preferences.newMarkdown)"
         logger.info("menu config: \(configPath, privacy: .public) show= \(configSummary, privacy: .public)")
         let hasSelection = !selectedURLs.isEmpty
         let hasDirectory = targetDirectory != nil

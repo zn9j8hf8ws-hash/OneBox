@@ -8,6 +8,7 @@ extension Notification.Name {
     static let oneBoxHotKeyChanged = Notification.Name("OneBoxHotKeyChanged")
     static let oneBoxImportExistingDownloads = Notification.Name("OneBoxImportExistingDownloads")
     static let oneBoxOpenSettings = Notification.Name("OneBoxOpenSettings")
+    static let oneBoxShowAboutSettings = Notification.Name("OneBoxShowAboutSettings")
     static let oneBoxOpenSnippets = Notification.Name("OneBoxOpenSnippets")
     static let oneBoxFocusSnippetsSearch = Notification.Name("OneBoxFocusSnippetsSearch")
     static let oneBoxImportDroppedFiles = Notification.Name("OneBoxImportDroppedFiles")
