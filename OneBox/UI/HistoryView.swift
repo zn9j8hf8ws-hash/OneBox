@@ -11,10 +11,6 @@ struct HistoryView: View {
     @AppStorage("showScrollTopButton") private var showScrollTopButton = true
     @AppStorage("windowPinned") private var isPanelPinned = false
     @AppStorage("accentColor") private var accentColor = AccentTheme.blue.rawValue
-    @AppStorage("downloadMonitorEnabled") private var downloadMonitorEnabled = true
-    @AppStorage("downloadFolderPath") private var downloadFolderPath = AppPaths.defaultDownloadFolderPath
-    @AppStorage("showCopyGroup") private var showCopyGroup = true
-    @AppStorage("showDownloadGroup") private var showDownloadGroup = true
     @AppStorage("marqueeSelectionEnabled") private var marqueeSelectionEnabled = true
     @ObservedObject private var modifierMonitor = ModifierKeyMonitor.shared
     @StateObject private var scrollTracker = ScrollActivityTracker()
@@ -46,17 +42,10 @@ struct HistoryView: View {
                 if !finderExtensionEnabled && !finderBannerDismissed {
                     finderBanner
                 }
-                modeBar
                 searchBar
-                if viewModel.mode == .clipboard {
-                    kindBar
-                }
+                kindBar
                 Divider().opacity(0.18)
-                if viewModel.mode == .clipboard {
-                    content
-                } else {
-                    downloadsContent
-                }
+                content
                 Divider().opacity(0.18)
                 footer
             }
@@ -88,10 +77,10 @@ struct HistoryView: View {
             }
             return true
         }
-        .onAppear { ensureVisibleMode() }
+        .onAppear {
+            if viewModel.mode != .clipboard { viewModel.mode = .clipboard }
+        }
         .onDisappear { scrollTracker.stop() }
-        .onChange(of: showCopyGroup) { _ in ensureVisibleMode() }
-        .onChange(of: showDownloadGroup) { _ in ensureVisibleMode() }
         .onChange(of: viewModel.mode) { _ in
             searchFocused = false
             rowFrames = [:]
@@ -129,19 +118,13 @@ struct HistoryView: View {
         .onHover { hovering in
             NotificationCenter.default.post(name: .oneBoxHoverChanged, object: hovering)
         }
-        .alert(viewModel.mode == .clipboard ? "清空全部记录？" : "清空下载记录？", isPresented: $showClearConfirmation) {
+        .alert("清空全部记录？", isPresented: $showClearConfirmation) {
             Button("取消", role: .cancel) {}
             Button("清空", role: .destructive) {
-                if viewModel.mode == .clipboard {
-                    viewModel.clearAll()
-                } else {
-                    viewModel.clearDownloads()
-                }
+                viewModel.clearAll()
             }
         } message: {
-            Text(viewModel.mode == .clipboard
-                 ? "这会删除 OneBox 中保存的全部剪贴板历史，无法撤销。"
-                 : "这会移除下载列表记录，但不会删除磁盘上的文件。")
+            Text("这会删除 OneBox 中保存的全部剪贴板历史，无法撤销。")
         }
         .sheet(item: $editingItem) { item in
             EditClipSheet(item: item) { text in
@@ -264,135 +247,8 @@ struct HistoryView: View {
         .background(Color.orange.opacity(0.08))
     }
 
-    private var modeBar: some View {
-        HStack(spacing: 6) {
-            ForEach(visibleModes) { mode in
-                modeButton(mode)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 8)
-    }
-
-    private func modeButton(_ mode: LibraryMode) -> some View {
-        let active = viewModel.mode == mode
-        return Button {
-            viewModel.mode = mode
-        } label: {
-            Text(mode.title)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(active ? AppTheme.onAccent : AppTheme.textBody)
-                .frame(maxWidth: .infinity)
-                .frame(height: 27)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: active
-                                    ? [accent.opacity(0.96), accent.opacity(0.74)]
-                                    : [AppTheme.chipFill, AppTheme.chipFill.opacity(0.75)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(
-                            active ? accent.opacity(0.52) : AppTheme.hairline,
-                            lineWidth: 0.5
-                        )
-                )
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-    }
-
-    private var visibleModes: [LibraryMode] {
-        var modes: [LibraryMode] = []
-        if showCopyGroup { modes.append(.clipboard) }
-        if showDownloadGroup { modes.append(.downloads) }
-        return modes.isEmpty ? LibraryMode.allCases : modes
-    }
-
-    private func ensureVisibleMode() {
-        if !visibleModes.contains(viewModel.mode) {
-            viewModel.mode = visibleModes.first ?? .clipboard
-        }
-    }
-
     private func editable(_ item: ClipItem) -> Bool {
         item.kind == .text || item.kind == .url || item.kind == .richText
-    }
-
-    private func isDownloadMultiSelected(_ item: DownloadItem) -> Bool {
-        viewModel.selectedDownloadIDs.count > 1 && viewModel.selectedDownloadIDs.contains(item.id)
-    }
-
-    private func downloadDragURLs(for item: DownloadItem) -> [URL] {
-        let items = isDownloadMultiSelected(item) ? viewModel.selectedDownloads : [item]
-        return items
-            .filter { !viewModel.missingDownloadIDs.contains($0.id) }
-            .map { URL(fileURLWithPath: $0.filePath) }
-    }
-
-    private func downloadDragMenuEntries(for item: DownloadItem) -> [DragMenuEntry] {
-        let count = viewModel.selectedDownloadIDs.count
-        return [
-            DragMenuEntry(title: "快速查看") {
-                if isDownloadMultiSelected(item) {
-                    viewModel.previewSelectedDownloads()
-                } else {
-                    viewModel.selectDownload(item.id, extending: false)
-                    viewModel.previewSelectedDownloads()
-                }
-            },
-            DragMenuEntry(title: "打开") {
-                viewModel.openDownload(item)
-            },
-            DragMenuEntry(title: "在访达中显示") {
-                viewModel.revealDownload(item)
-            },
-            DragMenuEntry(title: "复制路径") {
-                viewModel.copyDownloadPath(item)
-            },
-            DragMenuEntry(title: item.isPinned ? "取消置顶" : "置顶") {
-                viewModel.toggleDownloadPin(item)
-            },
-            .separator,
-            DragMenuEntry(
-                title: isDownloadMultiSelected(item)
-                    ? "从列表移除 \(count) 项"
-                    : "从列表移除",
-                isDestructive: true
-            ) {
-                removeDownloadFromMenu(item)
-            },
-            DragMenuEntry(
-                title: isDownloadMultiSelected(item)
-                    ? "移除并删除 \(count) 个源文件"
-                    : "从列表移除并删除源文件",
-                isDestructive: true
-            ) {
-                deleteDownloadFilesFromMenu(item)
-            }
-        ]
-    }
-
-    private func removeDownloadFromMenu(_ item: DownloadItem) {
-        if isDownloadMultiSelected(item) {
-            viewModel.removeDownloads(viewModel.selectedDownloads)
-        } else {
-            viewModel.removeDownload(item)
-        }
-    }
-
-    private func deleteDownloadFilesFromMenu(_ item: DownloadItem) {
-        if isDownloadMultiSelected(item) {
-            NotificationCenter.default.post(name: .oneBoxDeleteSelectedDownloadFiles, object: nil)
-        } else {
-            NotificationCenter.default.post(name: .oneBoxDeleteDownloadFile, object: item)
-        }
     }
 
     private var searchBar: some View {
@@ -401,7 +257,7 @@ struct HistoryView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(searchFocused ? accent : AppTheme.textMuted)
             TextField(
-                viewModel.mode == .clipboard ? "搜索内容或来源应用" : "搜索下载文件",
+                "搜索内容或来源应用",
                 text: $viewModel.searchText
             )
                 .textFieldStyle(.plain)
@@ -633,113 +489,6 @@ struct HistoryView: View {
         .padding(.vertical, 60)
     }
 
-    private var downloadsContent: some View {
-        ScrollViewReader { proxy in
-            ZStack(alignment: .bottomTrailing) {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        Color.clear
-                            .frame(height: 1)
-                            .id("onebox-downloads-top")
-                            .background(
-                                GeometryReader { geometry in
-                                    Color.clear.preference(
-                                        key: ScrollOffsetPreferenceKey.self,
-                                        value: -geometry.frame(in: .named("onebox-download-scroll")).minY
-                                    )
-                                }
-                            )
-                        if viewModel.downloads.isEmpty {
-                            downloadsEmptyState
-                        } else {
-                            VStack(alignment: .leading, spacing: 14) {
-                                ForEach(viewModel.downloadGroups) { group in
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        HStack(spacing: 8) {
-                                            Text(group.title)
-                                                .font(.system(size: 10.5, weight: .semibold))
-                                                .foregroundStyle(AppTheme.textMuted)
-                                            Rectangle()
-                                                .fill(AppTheme.hairline)
-                                                .frame(height: 0.5)
-                                        }
-                                        .padding(.horizontal, 14)
-                                        LazyVGrid(
-                                            columns: [GridItem(.adaptive(minimum: 98), spacing: 8)],
-                                            spacing: 8
-                                        ) {
-                                            ForEach(group.items) { item in
-                                                DownloadGridItemView(
-                                                    item: item,
-                                                    isSelected: viewModel.selectedDownloadIDs.contains(item.id),
-                                                    isMissing: viewModel.missingDownloadIDs.contains(item.id),
-                                                    query: viewModel.searchText,
-                                                    isScrolling: scrollTracker.isScrolling,
-                                                    dragFileURLs: downloadDragURLs(for: item),
-                                                    dragMenuEntries: downloadDragMenuEntries(for: item),
-                                                    onActivate: {
-                                                        searchFocused = false
-                                                        viewModel.selectDownload(
-                                                            item.id,
-                                                            extending: NSEvent.modifierFlags.contains(.command)
-                                                        )
-                                                    },
-                                                    onToggleSelection: {
-                                                        viewModel.toggleDownloadSelection(item.id)
-                                                    }
-                                                )
-                                                .id(item.id)
-                                                .background {
-                                                    if !scrollTracker.isScrolling || marqueeMode {
-                                                        GeometryReader { geometry in
-                                                            Color.clear.preference(
-                                                                key: RowFramePreferenceKey.self,
-                                                                value: ["download-\(item.id)": geometry.frame(in: .named("onebox-download-scroll"))]
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        .allowsHitTesting(!marqueeMode)
-                                        .padding(.horizontal, 14)
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 6)
-                            .background(ScrollViewConfigurator().allowsHitTesting(false))
-                        }
-                    }
-                    .background(marqueeBackground(for: .downloads))
-                    .overlay {
-                        if marqueeMode {
-                            marqueeCaptureArea(for: .downloads, coordinateSpace: "onebox-download-scroll")
-                        }
-                    }
-                    .overlay(alignment: .topLeading) { marqueeOverlay }
-                    .onPreferenceChange(RowFramePreferenceKey.self) { rowFrames = $0 }
-                }
-                .coordinateSpace(name: "onebox-download-scroll")
-                .simultaneousGesture(blankClickGesture(coordinateSpace: "onebox-download-scroll"))
-                .onPreferenceChange(ScrollOffsetPreferenceKey.self) { offset in
-                    updateScrollActivity(offset: offset, showTopButton: false)
-                }
-            }
-            .onChange(of: viewModel.openGeneration) { _ in
-                proxy.scrollTo("onebox-downloads-top", anchor: .top)
-            }
-            .onChange(of: viewModel.mode) { _ in
-                proxy.scrollTo("onebox-downloads-top", anchor: .top)
-            }
-            .onChange(of: viewModel.selectedDownloadID) { selectedID in
-                guard let selectedID else { return }
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo(selectedID, anchor: .center)
-                }
-            }
-        }
-    }
-
     private func dragProvider(for item: ClipItem) -> NSItemProvider {
         switch item.kind {
         case .image:
@@ -865,30 +614,6 @@ struct HistoryView: View {
             }
     }
 
-    private var downloadsEmptyState: some View {
-        VStack(spacing: 9) {
-            Image(systemName: downloadMonitorEnabled ? "arrow.down.doc" : "pause.circle")
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(AppTheme.textGhost)
-            Text(downloadMonitorEnabled ? "监控目录中还没有下载文件" : "下载监控已关闭")
-                .font(.system(size: 12))
-                .foregroundStyle(AppTheme.textMuted)
-            Text(downloadFolderPath)
-                .font(.system(size: 10))
-                .foregroundStyle(AppTheme.textMuted)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.horizontal, 28)
-            Button("导入目录中的现有文件") {
-                NotificationCenter.default.post(name: .oneBoxImportExistingDownloads, object: nil)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 52)
-    }
-
     private func errorState(_ message: String) -> some View {
         VStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
@@ -905,23 +630,10 @@ struct HistoryView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Text(viewModel.mode == .clipboard
-                 ? "\(viewModel.totalCount) 条记录"
-                 : "\(viewModel.downloadTotalCount) 个文件\(viewModel.missingDownloadIDs.isEmpty ? "" : "（\(viewModel.missingDownloadIDs.count) 个失效）")")
+            Text("\(viewModel.totalCount) 条记录")
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.textMuted)
             Spacer()
-            if viewModel.mode == .downloads && !viewModel.selectedDownloads.isEmpty {
-                Button("快速查看") { viewModel.previewSelectedDownloads() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(AppTheme.textBody)
-            }
-            if viewModel.mode == .downloads && viewModel.selectedDownloadIDs.count > 1 {
-                Text("已选 \(viewModel.selectedDownloadIDs.count) 项")
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.textMuted)
-            }
             Button(marqueeMode ? "退出框选" : "框选") {
                 marqueeMode.toggle()
                 clearMarquee()
@@ -929,19 +641,13 @@ struct HistoryView: View {
             .buttonStyle(.plain)
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(marqueeMode ? accent : AppTheme.textMuted)
-            if viewModel.mode == .downloads && viewModel.hasMissingDownloads {
-                Button("清理失效") { viewModel.clearMissingDownloads() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.red.opacity(0.6))
-            }
             Button("清空") {
                 showClearConfirmation = true
             }
             .buttonStyle(.plain)
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(AppTheme.textMuted)
-            .disabled(viewModel.mode == .clipboard ? viewModel.totalCount == 0 : viewModel.downloadTotalCount == 0)
+            .disabled(viewModel.totalCount == 0)
         }
         .padding(.horizontal, 26)
         .frame(height: 36)

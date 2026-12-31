@@ -12,7 +12,8 @@ final class DownloadMonitor {
     private var timer: DispatchSourceTimer?
     private var currentPath: String?
     private var recursive = false
-    private var snapshot = Set<String>()
+    /// 路径 -> 上次已处理时的「大小|修改时间」，按路径记账：文件被删或改名后会清掉，重新下载同名文件能再次触发
+    private var snapshot: [String: String] = [:]
     private var candidates: [String: Candidate] = [:]
     private var configuredEnabled = false
     private var configuredPath: String?
@@ -61,7 +62,7 @@ final class DownloadMonitor {
             }
             self.currentPath = path
             self.recursive = recursive
-            self.snapshot = Set(self.files(in: directory).compactMap { self.fileKey(for: $0) })
+            self.snapshot = self.snapshotMap(for: self.files(in: directory))
             self.candidates.removeAll()
         }
 
@@ -84,7 +85,7 @@ final class DownloadMonitor {
             guard let self else { return }
             self.recursive = recursive
             let files = self.files(in: directory).filter { !self.isTemporary($0) }
-            self.snapshot = Set(files.compactMap { self.fileKey(for: $0) })
+            self.snapshot = self.snapshotMap(for: files)
             self.candidates.removeAll()
             let callback = self.onReady
             for file in files {
@@ -103,7 +104,7 @@ final class DownloadMonitor {
 
         for file in files {
             guard !isTemporary(file), let key = fileKey(for: file) else { continue }
-            if snapshot.contains(key) {
+            if snapshot[file.path] == key {
                 candidates.removeValue(forKey: file.path)
                 continue
             }
@@ -111,7 +112,7 @@ final class DownloadMonitor {
             if let candidate = candidates[file.path] {
                 if candidate.key == key {
                     if Date().timeIntervalSince(candidate.firstSeen) >= 1.5 {
-                        snapshot.insert(key)
+                        snapshot[file.path] = key
                         candidates.removeValue(forKey: file.path)
                         let callback = onReady
                         DispatchQueue.main.async {
@@ -127,6 +128,16 @@ final class DownloadMonitor {
         }
 
         candidates = candidates.filter { currentPaths.contains($0.key) }
+        // 已经不在下载目录里的文件从快照中删掉，这样以后重新下载同名文件能再次被识别
+        snapshot = snapshot.filter { currentPaths.contains($0.key) }
+    }
+
+    private func snapshotMap(for files: [URL]) -> [String: String] {
+        var result: [String: String] = [:]
+        for file in files where !isTemporary(file) {
+            if let key = fileKey(for: file) { result[file.path] = key }
+        }
+        return result
     }
 
     private func files(in directory: URL) -> [URL] {

@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import ImageIO
 import SwiftUI
 
@@ -329,18 +330,34 @@ final class NotchIconCellView: NSView, NSDraggingSource {
     // MARK: - 右键菜单
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard item != nil else { return nil }
+        guard let item, let controller else { return nil }
+        controller.prepareContextMenu(itemID: item.id)
+        let selected = controller.selectedIDs
+        let multi = selected.count > 1
         let menu = NSMenu()
-        let preview = NSMenuItem(title: "预览", action: #selector(menuPreview), keyEquivalent: "")
-        preview.target = self
-        menu.addItem(preview)
-        let open = NSMenuItem(title: "打开", action: #selector(menuOpen), keyEquivalent: "")
-        open.target = self
-        menu.addItem(open)
-        menu.addItem(.separator())
-        let remove = NSMenuItem(title: "移除", action: #selector(menuRemove), keyEquivalent: "")
+        if !multi {
+            let preview = NSMenuItem(title: "预览", action: #selector(menuPreview), keyEquivalent: "")
+            preview.target = self
+            menu.addItem(preview)
+            let open = NSMenuItem(title: "打开", action: #selector(menuOpen), keyEquivalent: "")
+            open.target = self
+            menu.addItem(open)
+            menu.addItem(.separator())
+        }
+        let remove = NSMenuItem(
+            title: multi ? "清除所选（\(selected.count) 项）" : "清除（不删除源文件）",
+            action: #selector(menuRemove),
+            keyEquivalent: ""
+        )
         remove.target = self
         menu.addItem(remove)
+        let downloadable = controller.store.items.filter { selected.contains($0.id) && $0.isFromDownloads }
+        if !downloadable.isEmpty {
+            let deleteTitle = multi ? "删除所选源文件（\(downloadable.count) 项，移到废纸篓）" : "删除源文件（移到废纸篓）"
+            let delete = NSMenuItem(title: deleteTitle, action: #selector(menuDeleteSource), keyEquivalent: "")
+            delete.target = self
+            menu.addItem(delete)
+        }
         return menu
     }
 
@@ -355,8 +372,21 @@ final class NotchIconCellView: NSView, NSDraggingSource {
     }
 
     @objc private func menuRemove() {
-        guard let item else { return }
-        controller?.removeItem(item.id)
+        guard let item, let controller else { return }
+        if controller.selectedIDs.contains(item.id), controller.selectedIDs.count > 1 {
+            controller.clearItems(controller.selectedIDs)
+        } else {
+            controller.removeItem(item.id)
+        }
+    }
+
+    @objc private func menuDeleteSource() {
+        guard let item, let controller else { return }
+        if controller.selectedIDs.contains(item.id), controller.selectedIDs.count > 1 {
+            controller.deleteSourceFiles(controller.selectedIDs)
+        } else {
+            controller.deleteSourceFiles([item.id])
+        }
     }
 
     // MARK: - NSDraggingSource：只允许复制
@@ -470,12 +500,17 @@ enum NotchShelfIcons {
     private static var badgeMissing: Set<String> = []
     /// 图片缩略图缓存（按暂存文件名），避免每次界面刷新都从磁盘重读原图、按原分辨率重绘
     private static var thumbnailCache: [String: NSImage] = [:]
+    /// 外部图片文件（如下载的图片）缩略图缓存，键 = 路径|修改时间
+    private static var fileThumbnailCache: [String: NSImage] = [:]
 
     @MainActor
     static func image(for item: NotchShelfItem, store: NotchShelfStore, dark: Bool) -> NSImage {
         switch item.kind {
         case .file:
             if let path = store.filePath(for: item), FileManager.default.fileExists(atPath: path) {
+                if isImageFile(path) {
+                    if let thumb = fileThumbnail(path: path) { return thumb }
+                }
                 return NSWorkspace.shared.icon(forFile: path)
             }
             return symbol("doc.fill", dark: dark)
@@ -513,6 +548,25 @@ enum NotchShelfIcons {
     @MainActor
     static func invalidateThumbnail(fileName: String) {
         thumbnailCache.removeValue(forKey: fileName)
+    }
+
+    private static func isImageFile(_ path: String) -> Bool {
+        let ext = (path as NSString).pathExtension
+        guard !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return false }
+        return type.conforms(to: .image)
+    }
+
+    /// 外部图片文件按需生成缩略图，按「路径 + 修改时间」缓存；覆盖写入同名文件后会重新生成
+    @MainActor
+    private static func fileThumbnail(path: String) -> NSImage? {
+        let modified = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)
+            .flatMap { $0 }?.timeIntervalSince1970 ?? 0
+        let key = "\(path)|\(modified)"
+        if let cached = fileThumbnailCache[key] { return cached }
+        guard let thumb = thumbnail(for: URL(fileURLWithPath: path)) else { return nil }
+        if fileThumbnailCache.count > 120 { fileThumbnailCache.removeAll() }
+        fileThumbnailCache[key] = thumb
+        return thumb
     }
 
     /// 生成最长边不超过 160px 的缩略图（用 ImageIO 直接解码缩小，不把整张原图读进内存）

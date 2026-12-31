@@ -1067,6 +1067,66 @@ final class NotchShelfController: ObservableObject {
         store.refreshAvailability()
     }
 
+    /// 清除一组卡片：只移除暂存架记录，绝不动源文件
+    func clearItems(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        store.remove(ids: ids)
+        selectedIDs.subtract(ids)
+        if let focusedID, ids.contains(focusedID) { self.focusedID = selectedIDs.first }
+        store.refreshAvailability()
+    }
+
+    func prepareContextMenu(itemID: UUID) {
+        if !selectedIDs.contains(itemID) {
+            selectedIDs = [itemID]
+            focusedID = itemID
+        }
+    }
+
+    /// 删除下载来源卡片的源文件：移到废纸篓，再移除卡片；手动拖入的文件不允许走这里
+    func deleteSourceFiles(_ ids: Set<UUID>) {
+        var removed = 0
+        var failed = 0
+        for id in ids {
+            guard let item = store.items.first(where: { $0.id == id }) else { continue }
+            guard item.isFromDownloads else { continue }
+            guard let path = store.filePath(for: item) else {
+                store.remove(id)
+                selectedIDs.remove(id)
+                continue
+            }
+            let url = URL(fileURLWithPath: path)
+            if FileManager.default.fileExists(atPath: path) {
+                do {
+                    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                    removed += 1
+                } catch {
+                    failed += 1
+                    NotchDebugLog.shared.log("trash failed for \(url.lastPathComponent): \(error.localizedDescription)")
+                    continue
+                }
+            }
+            store.remove(id)
+            selectedIDs.remove(id)
+            if focusedID == id { focusedID = selectedIDs.first }
+        }
+        store.refreshAvailability()
+        if failed > 0 {
+            showMessage("有 \(failed) 个文件移到废纸篓失败，已保留卡片")
+        } else if removed > 0 {
+            showMessage("已删除 \(removed) 个源文件（移到废纸篓）")
+        }
+    }
+
+    func selectFromMarquee(ids: Set<UUID>, additive: Bool) {
+        if additive {
+            selectedIDs.formUnion(ids)
+        } else {
+            selectedIDs = ids
+        }
+        focusedID = selectedIDs.first
+    }
+
     func clearShelf() {
         store.clearAll()
         selectedIDs.removeAll()

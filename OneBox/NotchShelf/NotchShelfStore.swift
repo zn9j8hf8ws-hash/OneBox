@@ -29,6 +29,10 @@ struct NotchShelfItem: Codable, Identifiable, Equatable {
     /// 拖入时来源 App（用于角标，旧数据没有这两个字段）
     var sourceAppBundleID: String?
     var sourceAppName: String?
+    /// 来源标记："download" 表示下载监控自动加进来的（可提供“删除源文件”）
+    var origin: String?
+
+    var isFromDownloads: Bool { origin == "download" }
 }
 
 enum NotchShelfError: LocalizedError {
@@ -151,10 +155,42 @@ final class NotchShelfStore: ObservableObject {
         save()
     }
 
+    /// 下载监控自动放入：只记路径，不复制、不移动源文件；同一路径已在架子上则跳过
+    @discardableResult
+    func addDownloadFile(_ url: URL) -> Bool {
+        let path = url.path
+        if items.contains(where: { $0.kind == .file && $0.externalPath == path }) {
+            refreshAvailability()
+            return true
+        }
+        guard items.count < Self.maxItems else {
+            NotchDebugLog.shared.log("shelf full, skip download \(url.lastPathComponent)")
+            return false
+        }
+        let item = NotchShelfItem(
+            kind: .file,
+            title: url.lastPathComponent,
+            detail: url.deletingLastPathComponent().path,
+            externalPath: path,
+            origin: "download"
+        )
+        items.append(item)
+        save()
+        return true
+    }
+
     func remove(_ id: UUID) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         let item = items.remove(at: index)
         deleteOwnedFileIfNeeded(item)
+        save()
+    }
+
+    func remove(ids: Set<UUID>) {
+        let targets = items.filter { ids.contains($0.id) }
+        guard !targets.isEmpty else { return }
+        for item in targets { deleteOwnedFileIfNeeded(item) }
+        items.removeAll { ids.contains($0.id) }
         save()
     }
 

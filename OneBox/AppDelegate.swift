@@ -87,10 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "accentColor": AccentTheme.blue.rawValue,
             "downloadMonitorEnabled": true,
             "downloadFolderPath": AppPaths.defaultDownloadFolderPath,
-            "downloadRetentionDays": 7,
             "downloadRecursive": false,
-            "downloadMoveAfterImport": false,
-            "downloadMoveDestination": "",
             "autoFadeOnHover": false,
             "idleOpacity": 0.72,
             "sortNewestFirst": true,
@@ -119,6 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let paths = try? database.allAssetPaths() {
             imageStore.cleanupOrphans(referencedPaths: paths)
         }
+        // 下载页已移除：升级后清掉旧的下载记录（源文件不动），之后下载统一进刘海暂存架
+        try? database.clearDownloads()
         viewModel = HistoryViewModel(database: database, imageStore: imageStore)
         viewModel.onActivate = { [weak self] item, plainText in
             self?.activate(item, plainText: plainText)
@@ -580,38 +579,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleReadyDownload(_ url: URL) {
-        let finalURL = moveDownloadIfNeeded(url)
-        do {
-            _ = try database.upsertDownload(fileURL: finalURL)
-            viewModel.reloadAll()
-        } catch {
-            NSLog("OneBox download monitor error: \(error.localizedDescription)")
-        }
-    }
-
-    private func moveDownloadIfNeeded(_ url: URL) -> URL {
-        let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: "downloadMoveAfterImport") else { return url }
-        let destination = defaults.string(forKey: "downloadMoveDestination") ?? ""
-        guard !destination.isEmpty else { return url }
-        let directory = URL(fileURLWithPath: destination, isDirectory: true)
-        guard FileManager.default.fileExists(atPath: directory.path) else { return url }
-
-        var target = directory.appendingPathComponent(url.lastPathComponent)
-        if target.path == url.path { return url }
-        if FileManager.default.fileExists(atPath: target.path) {
-            let stem = url.deletingPathExtension().lastPathComponent
-            let ext = url.pathExtension
-            let suffix = Int(Date().timeIntervalSince1970)
-            let name = ext.isEmpty ? "\(stem)-\(suffix)" : "\(stem)-\(suffix).\(ext)"
-            target = directory.appendingPathComponent(name)
-        }
-        do {
-            try FileManager.default.moveItem(at: url, to: target)
-            return target
-        } catch {
-            return url
-        }
+        // 静默加入刘海暂存架：只记路径，不弹开、不提示、不移动源文件
+        _ = notchShelfController?.store.addDownloadFile(url)
     }
 
     private func activate(_ item: ClipItem, plainText: Bool) {

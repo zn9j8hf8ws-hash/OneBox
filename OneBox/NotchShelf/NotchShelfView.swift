@@ -37,6 +37,9 @@ struct NotchShelfView: View {
     @ObservedObject var store: NotchShelfStore
     /// 暂存架固定为纯黑底 + 白字，不再跟随背景变透明玻璃
     private let toneDark = true
+    @State private var marqueeStart: CGPoint?
+    @State private var marqueeCurrent: CGPoint?
+    @State private var cellFrames: [UUID: CGRect] = [:]
 
     var body: some View {
         GeometryReader { geo in
@@ -202,27 +205,83 @@ struct NotchShelfView: View {
 
     private var itemGrid: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 60, maximum: 60), spacing: 8)],
-                spacing: 8
-            ) {
-                ForEach(store.items.reversed()) { item in
-                    NotchIconCell(
-                        item: item,
-                        image: NotchShelfIcons.image(for: item, store: store, dark: toneDark),
-                        badgeImage: NotchShelfIcons.sourceAppBadge(bundleID: item.sourceAppBundleID),
-                        title: item.title,
-                        isSelected: controller.selectedIDs.contains(item.id),
-                        toneDark: toneDark,
-                        animationStyle: controller.animationStyleSetting,
-                        controller: controller
-                    )
-                    .frame(width: 60, height: 80)
+            ZStack(alignment: .topLeading) {
+                ShelfMarqueeCatcher(
+                    onChanged: { start, current in
+                        marqueeStart = start
+                        marqueeCurrent = current
+                    },
+                    onEnded: { start, current, additive in
+                        defer {
+                            marqueeStart = nil
+                            marqueeCurrent = nil
+                        }
+                        let rect = CGRect(
+                            x: min(start.x, current.x),
+                            y: min(start.y, current.y),
+                            width: abs(current.x - start.x),
+                            height: abs(current.y - start.y)
+                        )
+                        guard rect.width > 3 || rect.height > 3 else { return }
+                        let hits = Set(cellFrames.filter { rect.intersects($0.value) }.map(\.key))
+                        controller.selectFromMarquee(ids: hits, additive: additive)
+                    },
+                    onCancelled: {
+                        marqueeStart = nil
+                        marqueeCurrent = nil
+                    }
+                )
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 60, maximum: 60), spacing: 8)],
+                    spacing: 8
+                ) {
+                    ForEach(store.items.reversed()) { item in
+                        NotchIconCell(
+                            item: item,
+                            image: NotchShelfIcons.image(for: item, store: store, dark: toneDark),
+                            badgeImage: NotchShelfIcons.sourceAppBadge(bundleID: item.sourceAppBundleID),
+                            title: item.title,
+                            isSelected: controller.selectedIDs.contains(item.id),
+                            toneDark: toneDark,
+                            animationStyle: controller.animationStyleSetting,
+                            controller: controller
+                        )
+                        .frame(width: 60, height: 80)
+                        .background(
+                            GeometryReader { geometry in
+                                Color.clear.preference(
+                                    key: ShelfCellFrameKey.self,
+                                    value: [item.id: geometry.frame(in: .named("shelf-grid"))]
+                                )
+                            }
+                        )
+                    }
+                }
+                .padding(.bottom, 2)
+                if let rect = marqueeRect {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.10))
+                        .overlay(Rectangle().stroke(Color.white.opacity(0.55), lineWidth: 1))
+                        .frame(width: rect.width, height: rect.height)
+                        .offset(x: rect.minX, y: rect.minY)
+                        .allowsHitTesting(false)
                 }
             }
-            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
+            .coordinateSpace(name: "shelf-grid")
+            .onPreferenceChange(ShelfCellFrameKey.self) { cellFrames = $0 }
         }
-        .frame(maxHeight: 220)
+        .frame(height: 220)
+    }
+
+    private var marqueeRect: CGRect? {
+        guard let marqueeStart, let marqueeCurrent else { return nil }
+        return CGRect(
+            x: min(marqueeStart.x, marqueeCurrent.x),
+            y: min(marqueeStart.y, marqueeCurrent.y),
+            width: abs(marqueeCurrent.x - marqueeStart.x),
+            height: abs(marqueeCurrent.y - marqueeStart.y)
+        )
     }
 
     private var footer: some View {
@@ -239,6 +298,19 @@ struct NotchShelfView: View {
                     .lineLimit(1)
             }
             Spacer()
+            if !controller.selectedIDs.isEmpty {
+                Button {
+                    controller.clearItems(controller.selectedIDs)
+                } label: {
+                    Text("清除所选（\(controller.selectedIDs.count)）")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(AdaptiveInk.secondary(toneDark))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(AdaptiveInk.primary(toneDark).opacity(0.10)))
+                }
+                .buttonStyle(.plain)
+            }
             if !store.items.isEmpty {
                 Button {
                     controller.clearShelf()
@@ -255,6 +327,100 @@ struct NotchShelfView: View {
         }
         .frame(height: 22)
         .padding(.horizontal, 2)
+    }
+}
+
+private struct ShelfMarqueeCatcher: NSViewRepresentable {
+    let onChanged: (CGPoint, CGPoint) -> Void
+    let onEnded: (CGPoint, CGPoint, Bool) -> Void
+    let onCancelled: () -> Void
+
+    func makeNSView(context: Context) -> MarqueeCatcherNSView {
+        let view = MarqueeCatcherNSView()
+        view.onChanged = onChanged
+        view.onEnded = onEnded
+        view.onCancelled = onCancelled
+        return view
+    }
+
+    func updateNSView(_ nsView: MarqueeCatcherNSView, context: Context) {
+        nsView.onChanged = onChanged
+        nsView.onEnded = onEnded
+        nsView.onCancelled = onCancelled
+    }
+}
+
+/// 图标区空白处的原生鼠标捕获层：不依赖 SwiftUI 手势，非激活面板第一次点击也能直接拉框选
+private final class MarqueeCatcherNSView: NSView {
+    var onChanged: ((CGPoint, CGPoint) -> Void)?
+    var onEnded: ((CGPoint, CGPoint, Bool) -> Void)?
+    var onCancelled: (() -> Void)?
+
+    private var startPoint: CGPoint?
+    private var isDragging = false
+    private static var trackingOwnMouse = false
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// 只在空白处响应自己的左键拖动；外部文件拖入时返回 nil，让宿主视图继续当拖放目标
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard bounds.contains(point), let event = NSApp.currentEvent else { return nil }
+        switch event.type {
+        case .leftMouseDown, .leftMouseUp:
+            return self
+        case .leftMouseDragged where Self.trackingOwnMouse:
+            return self
+        default:
+            return nil
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        Self.trackingOwnMouse = true
+        isDragging = false
+        startPoint = convert(event.locationInWindow, from: nil)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = startPoint else { return }
+        let current = convert(event.locationInWindow, from: nil)
+        guard isDragging || hypot(current.x - start.x, current.y - start.y) >= 4 else { return }
+        isDragging = true
+        onChanged?(start, current)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer {
+            startPoint = nil
+            isDragging = false
+            Self.trackingOwnMouse = false
+        }
+        guard let start = startPoint else { return }
+        let current = convert(event.locationInWindow, from: nil)
+        if isDragging {
+            let flags = event.modifierFlags
+            let additive = flags.contains(.command) || flags.contains(.shift)
+            onEnded?(start, current, additive)
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            Self.trackingOwnMouse = false
+            startPoint = nil
+            isDragging = false
+            onCancelled?()
+        }
+    }
+}
+
+private struct ShelfCellFrameKey: PreferenceKey {
+    static var defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }
 

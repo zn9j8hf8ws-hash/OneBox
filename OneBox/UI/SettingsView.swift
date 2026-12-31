@@ -7,7 +7,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case appearance
     case clipboard
     case snippets
-    case downloads
     case notchShelf
     case finder
     case dataPermissions
@@ -21,7 +20,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .appearance: return "外观"
         case .clipboard: return "剪贴板"
         case .snippets: return "常用语"
-        case .downloads: return "下载"
         case .notchShelf: return "刘海暂存架"
         case .finder: return "访达右键扩展"
         case .dataPermissions: return "数据与权限"
@@ -35,7 +33,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .appearance: return "paintbrush"
         case .clipboard: return "doc.on.clipboard"
         case .snippets: return "text.bubble"
-        case .downloads: return "arrow.down.circle"
         case .notchShelf: return "tray.and.arrow.down"
         case .finder: return "folder"
         case .dataPermissions: return "lock.shield"
@@ -72,15 +69,10 @@ struct SettingsView: View {
     @AppStorage("notchShelfDebugLog") private var notchShelfDebugLog = false
     @AppStorage("downloadMonitorEnabled") private var downloadMonitorEnabled = true
     @AppStorage("downloadFolderPath") private var downloadFolderPath = AppPaths.defaultDownloadFolderPath
-    @AppStorage("downloadRetentionDays") private var downloadRetentionDays = 7
     @AppStorage("downloadRecursive") private var downloadRecursive = false
-    @AppStorage("downloadMoveAfterImport") private var downloadMoveAfterImport = false
-    @AppStorage("downloadMoveDestination") private var downloadMoveDestination = ""
     @AppStorage("autoFadeOnHover") private var autoFadeOnHover = false
     @AppStorage("idleOpacity") private var idleOpacity = 0.72
     @AppStorage("sortNewestFirst") private var sortNewestFirst = true
-    @AppStorage("showCopyGroup") private var showCopyGroup = true
-    @AppStorage("showDownloadGroup") private var showDownloadGroup = true
     @AppStorage("windowAboveFullScreen") private var windowAboveFullScreen = false
     @AppStorage("marqueeSelectionEnabled") private var marqueeSelectionEnabled = true
     @AppStorage("dragSuccessAnimation") private var dragSuccessAnimation = true
@@ -192,15 +184,10 @@ struct SettingsView: View {
         .onChange(of: notchShelfEnabled) { _ in notifySettingsChanged() }
         .onChange(of: downloadMonitorEnabled) { _ in notifySettingsChanged() }
         .onChange(of: downloadFolderPath) { _ in notifySettingsChanged() }
-        .onChange(of: downloadRetentionDays) { _ in notifySettingsChanged() }
         .onChange(of: downloadRecursive) { _ in notifySettingsChanged() }
-        .onChange(of: downloadMoveAfterImport) { _ in notifySettingsChanged() }
-        .onChange(of: downloadMoveDestination) { _ in notifySettingsChanged() }
         .onChange(of: autoFadeOnHover) { _ in notifySettingsChanged() }
         .onChange(of: idleOpacity) { _ in notifySettingsChanged() }
         .onChange(of: sortNewestFirst) { _ in notifySettingsChanged() }
-        .onChange(of: showCopyGroup) { _ in notifySettingsChanged() }
-        .onChange(of: showDownloadGroup) { _ in notifySettingsChanged() }
         .onChange(of: windowAboveFullScreen) { _ in notifySettingsChanged() }
         .onChange(of: marqueeSelectionEnabled) { _ in notifySettingsChanged() }
         .onChange(of: dragSuccessAnimation) { _ in notifySettingsChanged() }
@@ -290,7 +277,6 @@ struct SettingsView: View {
         case .appearance: appearancePage
         case .clipboard: clipboardPage
         case .snippets: snippetsPage
-        case .downloads: downloadsPage
         case .notchShelf: notchShelfPage
         case .finder: finderPage
         case .dataPermissions: dataPermissionsPage
@@ -474,8 +460,6 @@ struct SettingsView: View {
                     Text("最新在前").tag(true)
                     Text("最旧在前").tag(false)
                 }
-                Toggle("显示复制分组", isOn: $showCopyGroup)
-                Toggle("显示下载分组", isOn: $showDownloadGroup)
                 Toggle("窗口高于全屏应用", isOn: $windowAboveFullScreen)
                 Toggle("启用鼠标框选", isOn: $marqueeSelectionEnabled)
                 Toggle("拖拽成功弹性动画", isOn: $dragSuccessAnimation)
@@ -500,53 +484,6 @@ struct SettingsView: View {
                     }
                 }
                 Text("按下快捷键打开常用语窗口，搜索后按回车粘贴第一条；常用语只保存在本机。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    // MARK: 下载
-
-    private var downloadsPage: some View {
-        form {
-            Section("下载监控") {
-                Toggle("监控下载文件夹", isOn: $downloadMonitorEnabled)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("监控文件夹")
-                        Spacer()
-                        Button("选择…") { chooseDownloadFolder() }
-                    }
-                    Text(downloadFolderPath)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Picker("下载记录保存", selection: $downloadRetentionDays) {
-                    Text("3 天").tag(3)
-                    Text("7 天").tag(7)
-                    Text("15 天").tag(15)
-                    Text("30 天").tag(30)
-                }
-                Toggle("递归监听子文件夹", isOn: $downloadRecursive)
-                Toggle("入库后自动移动文件", isOn: $downloadMoveAfterImport)
-                if downloadMoveAfterImport {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("移动目标文件夹")
-                            Spacer()
-                            Button("选择…") { chooseDownloadDestination() }
-                        }
-                        Text(downloadMoveDestination.isEmpty ? "尚未选择" : downloadMoveDestination)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                Text("只记录启用监控后新出现并写入稳定的文件；清空下载列表不会删除磁盘文件。")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -606,6 +543,30 @@ struct SettingsView: View {
                         NSWorkspace.shared.open(AppPaths.notchShelfDirectory)
                     }
                 }
+            }
+
+            Section("下载监控") {
+                Toggle("监控下载文件夹", isOn: $downloadMonitorEnabled)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("监控文件夹")
+                        Spacer()
+                        Button("选择…") { chooseDownloadFolder() }
+                    }
+                    Text(downloadFolderPath)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Toggle("递归监听子文件夹", isOn: $downloadRecursive)
+                Button("导入下载文件夹已有文件") {
+                    NotificationCenter.default.post(name: .oneBoxImportExistingDownloads, object: nil)
+                }
+                Text("下载完成后文件会静默出现在暂存架（只记路径，不移动、不复制、不提示）。\n• 清除卡片：只从暂存架移除，不删源文件\n• 右键「删除源文件」：把下载的文件移到废纸篓（只对下载卡片提供）\n• 在暂存架空白处拖动可框选多张，拖到微信等应用即可整组拖出")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("调试") {
@@ -992,18 +953,6 @@ struct SettingsView: View {
         }
     }
 
-    private func chooseDownloadDestination() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        if !downloadMoveDestination.isEmpty {
-            panel.directoryURL = URL(fileURLWithPath: downloadMoveDestination)
-        }
-        if panel.runModal() == .OK, let url = panel.url {
-            downloadMoveDestination = url.path
-        }
-    }
 }
 
 /// 暂存架容量信息：条数 + 自己暂存目录的占用
